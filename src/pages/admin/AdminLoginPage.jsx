@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Logo from "../../components/Logo";
 import { clearStaffSessions, setStaffSession } from "../../utils/staffSession";
+import { supabase } from "../../lib/supabaseClient";
 
 function EyeIcon({ visible }) {
   return visible ? (
@@ -32,37 +33,119 @@ function AdminLoginPage() {
     clearStaffSessions();
   }, []);
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    const normalizedId = staffId.trim().toLowerCase();
 
-    const isAdmin = ["admin", "admin@bugarhub.id"].includes(normalizedId) && password === "admin";
-    if (isAdmin) {
-      setStaffSession("admin", {
-        username: "admin",
-        email: "admin@bugarhub.id",
-        name: "Admin Putri",
-        displayRole: "Super Admin",
+async function handleSubmit(event) {
+  event.preventDefault();
+  setNotice("");
+
+  const email = staffId.trim().toLowerCase();
+
+  try {
+    // 1. Login menggunakan Supabase Auth
+    const { data: authData, error: authError } =
+      await supabase.auth.signInWithPassword({
+        email,
+        password,
       });
+
+
+if (authError) {
+  console.error("Supabase Auth Error:", {
+    message: authError.message,
+    status: authError.status,
+    code: authError.code,
+  });
+
+  setNotice(`Login gagal: ${authError.message}`);
+  return;
+}
+
+if (!authData.user) {
+  console.error("Supabase tidak mengembalikan data user.");
+  setNotice("Data pengguna tidak ditemukan.");
+  return;
+}
+
+console.log("Supabase Auth berhasil:", authData.user.id);
+
+
+    // 2. Ambil profil pengguna dari database
+    const { data: profile, error: profileError } =
+      await supabase
+        .from("profiles")
+        .select("id, full_name, email, role, status")
+        .eq("id", authData.user.id)
+        .single();
+
+    if (profileError || !profile) {
+      await supabase.auth.signOut();
+      setNotice("Profil pengguna tidak ditemukan.");
+      return;
+    }
+
+    // 3. Pastikan akun aktif
+    if (profile.status !== "active") {
+      await supabase.auth.signOut();
+      setNotice("Akun kamu sedang tidak aktif.");
+      return;
+    }
+
+    // 4. Pastikan akun memiliki role Admin atau Trainer
+    if (!["admin", "trainer"].includes(profile.role)) {
+      await supabase.auth.signOut();
+      setNotice("Akun ini tidak memiliki akses staf.");
+      return;
+    }
+
+    let specialties = [];
+
+    // 5. Ambil informasi khusus Trainer
+    if (profile.role === "trainer") {
+      const { data: trainerProfile, error: trainerError } =
+        await supabase
+          .from("trainer_profiles")
+          .select("specializations, status")
+          .eq("user_id", profile.id)
+          .maybeSingle();
+
+      if (
+        trainerError ||
+        !trainerProfile ||
+        trainerProfile.status !== "active"
+      ) {
+        await supabase.auth.signOut();
+        setNotice("Profil Trainer belum tersedia atau tidak aktif.");
+        return;
+      }
+
+      specialties = trainerProfile.specializations || [];
+    }
+
+    // 6. Simpan informasi sesi untuk kompatibilitas
+    // dengan halaman dashboard yang masih menggunakan sistem lama
+    setStaffSession(profile.role, {
+      id: profile.id,
+      username: profile.email,
+      email: profile.email,
+      name: profile.full_name || "Pengguna BugarHub",
+      displayRole:
+        profile.role === "admin" ? "Super Admin" : "PT / Coach",
+      specialties,
+    });
+
+    // 7. Arahkan pengguna sesuai role
+    if (profile.role === "admin") {
       navigate("/admin/dashboard", { replace: true });
-      return;
-    }
-
-    const isTrainer = ["trainer", "trainer@bugarhub.id"].includes(normalizedId) && password === "trainer123";
-    if (isTrainer) {
-      setStaffSession("trainer", {
-        id: "trainer-001",
-        username: "trainer",
-        email: "trainer@bugarhub.id",
-        name: "Rizky Pratama",
-        specialties: ["Strength Training", "Personal Training"],
-      });
+    } else {
       navigate("/trainer/dashboard", { replace: true });
-      return;
     }
 
-    setNotice("Email atau ID staf dan password tidak sesuai.");
+  } catch (error) {
+    console.error("Login error:", error);
+    setNotice("Terjadi kesalahan koneksi. Silakan coba lagi.");
   }
+}
+
 
   function handleForgotPassword() {
     setNotice("Untuk pemulihan akses, silakan hubungi administrator BugarHub.");
@@ -88,7 +171,7 @@ function AdminLoginPage() {
           <form onSubmit={handleSubmit} className="space-y-[18px]">
             <div>
               <label htmlFor="staff-id" className="mb-2 block text-[12px] font-medium text-[#253044]">
-                Email / ID Staf
+                Email
               </label>
               <input
                 id="staff-id"
@@ -97,7 +180,7 @@ function AdminLoginPage() {
                 autoComplete="username"
                 value={staffId}
                 onChange={(event) => { setStaffId(event.target.value); setNotice(""); }}
-                placeholder="admin@bugarhub.id"
+                placeholder="Masukkan email"
                 required
                 className="h-[47px] w-full rounded-lg border border-[#dfe5ed] bg-white px-3 text-[12px] text-[#253044] outline-none transition placeholder:text-[#a3adbd] focus:border-[#ff6b00] focus:ring-2 focus:ring-[#ff6b00]/10"
               />

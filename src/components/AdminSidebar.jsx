@@ -1,3 +1,4 @@
+import { supabase } from "../lib/supabaseClient";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
@@ -142,10 +143,24 @@ function AdminSidebar() {
   const name = session?.name || (isTrainer ? "Rizky Pratama" : "Admin Putri");
   const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 
-  function handleLogout() {
+
+async function handleLogout() {
+  try {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      throw error;
+    }
+
     clearStaffSessions();
     navigate("/admin/login", { replace: true });
+
+  } catch (error) {
+    console.error("Logout gagal:", error);
+    window.alert("Gagal logout. Silakan coba lagi.");
   }
+}
+
 
   return <>
     <aside className="sticky top-0 hidden h-screen max-h-screen w-[218px] shrink-0 self-start flex-col overflow-hidden border-r border-[#e5e9ef] bg-white px-4 pb-4 pt-6 md:flex">
