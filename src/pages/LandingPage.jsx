@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
-import { DEMO_MEMBER_SESSION_KEY, readDemoMember } from "../utils/demoData";
+import { supabase } from "../lib/supabaseClient";
 import { getMemberPTEntitlement } from "../utils/ptBookingData";
 
 const publicServiceMenu = [
@@ -350,8 +350,66 @@ function LandingPage() {
   const [servicesOpen, setServicesOpen] = useState(false);
   const [accessModalOpen, setAccessModalOpen] = useState(false);
   const [accessModalMode, setAccessModalMode] = useState("login");
+  const [authProfile, setAuthProfile] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+  let isMounted = true;
+  let requestNumber = 0;
+
+  async function loadProfile(session) {
+    const currentRequest = ++requestNumber;
+
+    if (!session?.user) {
+      if (isMounted) {
+        setAuthProfile(null);
+        setAuthLoading(false);
+      }
+      return;
+    }
+
+    const { data: profile, error } = await supabase
+      .from("profiles")
+      .select("id, full_name, email, role")
+      .eq("id", session.user.id)
+      .maybeSingle();
+
+    if (!isMounted || currentRequest !== requestNumber) return;
+
+    if (error) {
+      console.error("Landing page profile error:", error);
+      setAuthProfile(null);
+    } else {
+      setAuthProfile(
+        profile
+          ? {
+              ...profile,
+              email: profile.email || session.user.email,
+            }
+          : null
+      );
+    }
+
+    setAuthLoading(false);
+  }
+
+  // Dengarkan status login dan logout Supabase.
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((_event, session) => {
+    // Jalankan di luar callback autentikasi agar tidak mengunci proses Supabase.
+    window.setTimeout(() => {
+      if (isMounted) loadProfile(session);
+    }, 0);
+  });
+
+  return () => {
+    isMounted = false;
+    subscription.unsubscribe();
+  };
+}, []);
 
   useEffect(() => {
     if (location.pathname !== "/" || !location.hash) return undefined;
@@ -362,35 +420,79 @@ function LandingPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [location.pathname, location.hash]);
 
-  const requestAccess = (serviceLabel = "Book PT") => {
-    const signedIn = (() => {
-      try {
-        return Boolean(window.sessionStorage.getItem(DEMO_MEMBER_SESSION_KEY));
-      } catch {
-        return false;
-      }
-    })();
 
-    if (!signedIn) {
-      setAccessModalMode("login");
-      setAccessModalOpen(true);
-      return;
-    }
+const requestAccess = (serviceLabel = "Book PT") => {
+  // Tunggu sampai pemeriksaan autentikasi selesai
+  if (authLoading) return;
 
-    const entitlement = getMemberPTEntitlement(readDemoMember());
-    if (entitlement.membershipStatus !== "active") {
-      setAccessModalMode("membership");
-      setAccessModalOpen(true);
-      return;
-    }
+  // Pengguna belum login
+  if (!authProfile) {
+    setAccessModalMode("login");
+    setAccessModalOpen(true);
+    return;
+  }
 
-    const serviceRoutes = {
-      "Book PT": "/book-pt",
-      "Jadwal Kelas": "/jadwal",
-      "Latihan": "/latihan",
-    };
-    navigate(serviceRoutes[serviceLabel] || "/dashboard");
+  // Arahkan Staff ke dashboard masing-masing
+  if (authProfile.role === "admin") {
+    navigate("/admin/dashboard");
+    return;
+  }
+
+  if (authProfile.role === "trainer") {
+    navigate("/trainer/dashboard");
+    return;
+  }
+
+  // Pastikan akun merupakan Member
+  if (authProfile.role !== "member") {
+    setAccessModalMode("login");
+    setAccessModalOpen(true);
+    return;
+  }
+
+  // Periksa membership berdasarkan identitas akun Supabase
+  const member = {
+    id: authProfile.id,
+    name: authProfile.full_name || "Member",
+    email: authProfile.email || "",
+    identityEmail: authProfile.email || "",
   };
+
+  const entitlement = getMemberPTEntitlement(member);
+
+  if (entitlement.membershipStatus !== "active") {
+    setAccessModalMode("membership");
+    setAccessModalOpen(true);
+    return;
+  }
+
+  // Arahkan Member ke layanan yang dipilih
+  const serviceRoutes = {
+    "Book PT": "/book-pt",
+    "Jadwal Kelas": "/jadwal",
+    "Latihan": "/latihan",
+  };
+
+  navigate(serviceRoutes[serviceLabel] || "/dashboard");
+};
+
+
+  const dashboardNavigation = authProfile
+  ? {
+      member: {
+        path: "/dashboard",
+        label: "Dashboard",
+      },
+      admin: {
+        path: "/admin/dashboard",
+        label: "Admin Dashboard",
+      },
+      trainer: {
+        path: "/trainer/dashboard",
+        label: "Trainer Dashboard",
+      },
+    }[authProfile.role] || null
+  : null;
 
   return (
     <div className="min-h-screen overflow-hidden bg-white text-[#202326] antialiased">
@@ -412,15 +514,32 @@ function LandingPage() {
             </a>
           </nav>
 
-          <Link
-            to="/login"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#ed6100] sm:px-5"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
-              <path d="M10 17l5-5-5-5M15 12H3M13 3h5a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Login / Masuk
-          </Link>
+
+          {authLoading ? (
+            <span className="inline-flex shrink-0 items-center rounded-full bg-[#f4f4f2] px-5 py-2.5 text-sm font-semibold text-[#777c81]">
+              Memeriksa akun...
+            </span>
+          ) : dashboardNavigation ? (
+            <Link
+              to={dashboardNavigation.path}
+              className="inline-flex max-w-[260px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#ed6100] sm:px-5"
+            >
+              <span className="truncate">
+                {dashboardNavigation.label}
+              </span>
+              <span className="hidden max-w-[100px] truncate sm:inline">
+                · {authProfile.full_name || authProfile.email}
+              </span>
+            </Link>
+          ) : (
+            <Link
+              to="/login"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#ed6100] sm:px-5"
+            >
+              Login / Masuk
+            </Link>
+          )}
+
         </div>
 
         <nav aria-label="Navigasi layanan" className="border-t border-[#f2f2f2] lg:hidden">
