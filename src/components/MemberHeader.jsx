@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
 import { readDemoMember, DEMO_MEMBER_SESSION_KEY } from "../utils/demoData";
 import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
+import { supabase } from "../lib/supabaseClient";
 
 const serviceItems = [
   { label: "Book PT", description: "Pilih personal trainer", to: "/book-pt", icon: "pt" },
@@ -111,15 +112,25 @@ export default function MemberHeader() {
     setProfileServicesOpen(false);
   }
 
-  function handleLogout() {
-    try {
-      window.sessionStorage.removeItem(DEMO_MEMBER_SESSION_KEY);
-    } catch {
-      // Continue to Login even if browser storage is unavailable.
+
+async function handleLogout() {
+  try {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      throw error;
     }
+
+    window.sessionStorage.removeItem(DEMO_MEMBER_SESSION_KEY);
+
     closeProfileMenu();
     navigate("/login", { replace: true });
+  } catch (error) {
+    console.error("Member logout error:", error);
+    window.alert("Logout gagal. Silakan coba kembali.");
   }
+}
+
 
   return (
     <>
