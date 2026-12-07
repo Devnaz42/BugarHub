@@ -1,8 +1,13 @@
+import { supabase } from "../lib/supabaseClient";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import loginBackground from "../assets/login-background.jpg";
-import { getDemoMemberKey } from "../utils/demoData";
+import {
+  DEMO_MEMBER_SESSION_KEY,
+  getDemoMemberKey,
+  getMemberInitials,
+} from "../utils/demoData";
 import { saveMemberPTEntitlement } from "../utils/ptBookingData";
 
 function MailIcon({ className = "h-5 w-5" }) {
@@ -108,6 +113,8 @@ function LoginPage() {
   const [showAppleSheet, setShowAppleSheet] = useState(false);
   const [hideAppleEmail, setHideAppleEmail] = useState(true);
   const [notice, setNotice] = useState("");
+  const [noticeType, setNoticeType] = useState("info");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!showAppleSheet && !showGooglePicker) return undefined;
@@ -123,10 +130,107 @@ function LoginPage() {
     return () => window.removeEventListener("keydown", handleEscape);
   }, [showAppleSheet, showGooglePicker]);
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    setNotice("Login menggunakan email dan password belum tersedia. Silakan pilih akun Google untuk melanjutkan.");
+
+async function handleSubmit(event) {
+  event.preventDefault();
+
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+
+  const email = formData.get("email")?.toString().trim().toLowerCase();
+  const password = formData.get("password")?.toString();
+
+  setNotice("");
+  setNoticeType("info");
+  setIsSubmitting(true);
+
+  try {
+    // 1. Login menggunakan Supabase Auth
+    const { data: loginData, error: loginError } =
+      await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+    if (loginError) {
+      const message = loginError.message.toLowerCase();
+
+      if (message.includes("invalid login credentials")) {
+        throw new Error("Email atau password yang kamu masukkan salah.");
+      }
+
+      if (message.includes("email not confirmed")) {
+        throw new Error("Email belum diverifikasi. Silakan periksa email kamu.");
+      }
+
+      throw loginError;
+    }
+
+    if (!loginData.user) {
+      throw new Error("Login gagal. Silakan coba kembali.");
+    }
+
+    // 2. Ambil profil pengguna dari tabel profiles
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id, full_name, email, phone, role")
+      .eq("id", loginData.user.id)
+      .single();
+
+    if (profileError || !profile) {
+      await supabase.auth.signOut();
+      throw new Error("Profil pengguna tidak ditemukan di database.");
+    }
+
+    // 3. Pastikan akun yang login adalah Member
+    if (profile.role !== "member") {
+      await supabase.auth.signOut();
+      throw new Error("Akun ini bukan akun Member. Silakan gunakan portal yang sesuai.");
+    }
+
+    // 4. Siapkan data member untuk Dashboard dan Header
+    const memberName =
+      profile.full_name?.trim() ||
+      loginData.user.email?.split("@")[0] ||
+      "Member";
+
+    const memberData = {
+      id: profile.id,
+      name: memberName,
+      email: profile.email || loginData.user.email,
+      identityEmail: loginData.user.email,
+      phone: profile.phone || "",
+      role: profile.role,
+      provider: "Email",
+      initials: getMemberInitials(memberName),
+    };
+
+    // 5. Simpan identitas member agar dapat dibaca sistem Dashboard lama
+    try {
+      window.sessionStorage.setItem(
+        DEMO_MEMBER_SESSION_KEY,
+        JSON.stringify(memberData)
+      );
+    } catch {
+      await supabase.auth.signOut();
+      throw new Error("Browser tidak dapat menyimpan sesi login.");
+    }
+
+    // 6. Masuk ke Dashboard
+    form.reset();
+    navigate("/dashboard", { replace: true });
+
+  } catch (error) {
+    console.error("Member login error:", error);
+
+    setNoticeType("error");
+    setNotice(error.message || "Terjadi kesalahan saat login.");
+
+  } finally {
+    setIsSubmitting(false);
   }
+}
+
 
   function handleProvider(provider) {
     setNotice("");
@@ -307,17 +411,29 @@ function LoginPage() {
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="group flex h-[60px] w-full items-center justify-center gap-3 rounded-2xl bg-[#ff6b00] px-6 text-base font-bold text-white shadow-lg shadow-[#ff6b00]/20 transition hover:-translate-y-0.5 hover:bg-[#f26100] hover:shadow-xl hover:shadow-[#ff6b00]/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 active:translate-y-0 sm:h-[64px] sm:text-lg"
-            >
-              Login
-              <ArrowRightIcon className="h-5 w-5 transition-transform group-hover:translate-x-1" />
-            </button>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="group flex h-[60px] w-full items-center justify-center gap-3 rounded-2xl bg-[#ff6b00] px-6 text-base font-bold text-white shadow-lg shadow-[#ff6b00]/20 transition hover:-translate-y-0.5 hover:bg-[#f26100] hover:shadow-xl hover:shadow-[#ff6b00]/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 sm:h-[64px] sm:text-lg"
+          >
+            {isSubmitting ? "Logging in..." : "Login"}
+            <ArrowRightIcon className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+          </button>
           </form>
 
           {notice && (
-            <p role="status" className="mt-4 rounded-xl border border-[#ffd4b5] bg-[#fff7f0] px-4 py-3 text-sm leading-6 text-[#8a3b06]">
+            <p
+              role="status"
+              aria-live="polite"
+              className={`mt-4 rounded-xl border px-4 py-3 text-sm leading-6 ${
+                noticeType === "error"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : noticeType === "success"
+                    ? "border-green-200 bg-green-50 text-green-700"
+                    : "border-[#ffd4b5] bg-[#fff7f0] text-[#8a3b06]"
+              }`}
+            >
               {notice}
             </p>
           )}
