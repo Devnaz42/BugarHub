@@ -346,3 +346,73 @@ export async function createMembershipOrder({
     tokenPack,
   };
 }
+
+
+/**
+ * Mengambil status pesanan Member dari Supabase.
+ */
+export async function fetchMembershipOrder(orderId) {
+  if (!orderId) {
+    throw new Error("ID pesanan tidak ditemukan.");
+  }
+
+  const { data, error } = await supabase
+    .from("membership_orders")
+    .select(
+      "id, total, payment_method, payment_status, order_status, expires_at, created_at"
+    )
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(
+      `Gagal memeriksa status pesanan: ${error.message}`
+    );
+  }
+
+  if (!data) {
+    throw new Error(
+      "Pesanan tidak ditemukan atau kamu tidak memiliki akses."
+    );
+  }
+
+  return {
+    id: data.id,
+    total: Number(data.total),
+    paymentMethod: data.payment_method,
+    paymentStatus: data.payment_status,
+    orderStatus: data.order_status,
+    expiresAt: data.expires_at,
+    createdAt: data.created_at,
+  };
+}
+
+/**
+ * Membatalkan pesanan melalui RPC Supabase.
+ */
+export async function cancelMembershipOrder(orderId) {
+  if (!orderId) {
+    throw new Error("ID pesanan tidak ditemukan.");
+  }
+
+  const { data, error } = await supabase.rpc(
+    "cancel_membership_order",
+    {
+      p_order_id: orderId,
+    }
+  );
+
+  if (error) {
+    throw new Error(
+      `Gagal membatalkan pesanan: ${error.message}`
+    );
+  }
+
+  if (!["cancelled", "expired"].includes(data)) {
+    throw new Error(
+      "Supabase mengembalikan status pembatalan yang tidak dikenal."
+    );
+  }
+
+  return data;
+}

@@ -11,7 +11,6 @@ import {
   getMembershipPlan,
   getMembershipPurchaseSummary,
   getActiveMembershipRecord,
-  completeMembershipPurchase,
   MEMBERSHIP_UPDATED_EVENT,
   rupiah,
 } from "../utils/membershipPurchaseData";
@@ -20,7 +19,9 @@ import {
   fetchMemberMembershipData,
   getMembershipPurchaseSummaryFromCatalog,
   createMembershipOrder,
+  fetchMembershipOrder,
 } from "../utils/membershipSupabaseData";
+import MembershipOrderStatus from "../components/MembershipOrderStatus";
 
 
 const bankOptions = [
@@ -630,47 +631,124 @@ function QrIllustration() {
 
 function requirePendingPayment(member) {
   const draft = readMembershipCheckoutDraft(member);
-  if (!draft || (!draft.planId && !draft.tokenPackId)) return null;
-  const tokenOnlyDraft = !draft.planId && Boolean(draft.tokenPackId);
-  if (tokenOnlyDraft && getMemberPTEntitlement(member).membershipStatus !== "active") return null;
-  return draft.status === "payment_pending" || (draft.status === "paid" && draft.receipt) ? draft : null;
+
+  if (
+    !draft ||
+    !draft.supabaseOrderId ||
+    !draft.planId && !draft.tokenPackId
+  ) {
+    return null;
+  }
+
+  const tokenOnlyDraft =
+    !draft.planId && Boolean(draft.tokenPackId);
+
+  if (
+    tokenOnlyDraft &&
+    getMemberPTEntitlement(member).membershipStatus !== "active"
+  ) {
+    return null;
+  }
+
+  return draft.status === "payment_pending" ? draft : null;
 }
+
 
 export function MembershipQrisPage() {
   const member = useMemo(() => readDemoMember(), []);
   const navigate = useNavigate();
+
   const draft = requirePendingPayment(member);
-  const summary = draft ? getMembershipPurchaseSummary(draft) : null;
-  if (!draft) return <Navigate to="/membership" replace />;
-  if (draft.status === "paid") return <Navigate to="/membership/success" replace />;
-  const confirmPayment = () => navigate("/membership/success");
+
+  if (!draft) {
+    return <Navigate to="/membership" replace />;
+  }
+
+  function handleOrderClosed() {
+    const nextDraft = {
+      ...draft,
+      status: "selecting",
+      supabaseOrderId: null,
+      receipt: null,
+    };
+
+    saveMembershipCheckoutDraft(member, nextDraft);
+    navigate("/membership");
+  }
 
   return (
     <MembershipShell compact>
-      <Breadcrumb current="Pembayaran QRIS" onBack={() => navigate("/membership/payment")} />
+      <Breadcrumb current="Pembayaran QRIS" />
+
       <div className="mx-auto max-w-[800px]">
-        <h1 className="mb-5 text-3xl font-black tracking-tight sm:text-4xl">Pembayaran QRIS</h1>
+        <h1 className="mb-5 text-3xl font-black tracking-tight sm:text-4xl">
+          Pembayaran QRIS
+        </h1>
+
         <OrderSummary draft={draft} />
+
+        <MembershipOrderStatus
+          orderId={draft.supabaseOrderId}
+          onOrderClosed={handleOrderClosed}
+        />
+
         <section className="mt-5 rounded-2xl border border-[#e1e6eb] bg-white p-5 text-center sm:p-7">
-          <div className="mx-auto flex max-w-[460px] flex-col items-center"><QrIllustration /><p className="mt-5 text-sm leading-6 text-[#364152]">Pindai QRIS menggunakan GoPay, OVO, ShopeePay, atau Mobile Banking.</p><span className="mt-3 rounded-full bg-[#fff0e5] px-4 py-2 text-xs font-bold text-[#f56600]">Menunggu konfirmasi pembayaran</span><p className="mt-3 text-xs leading-5 text-[#8a95a3]">Kode QR dan status transaksi akan dihubungkan ke penyedia pembayaran pada tahap integrasi.</p></div>
+          <div className="mx-auto flex max-w-[460px] flex-col items-center">
+            <QrIllustration />
+
+            <p className="mt-5 text-sm leading-6 text-[#364152]">
+              Pindai QRIS menggunakan GoPay, OVO, ShopeePay,
+              atau Mobile Banking.
+            </p>
+
+            <span className="mt-3 rounded-full bg-[#fff0e5] px-4 py-2 text-xs font-bold text-[#f56600]">
+              Menunggu konfirmasi pembayaran
+            </span>
+
+            <p className="mt-3 text-xs leading-5 text-[#8a95a3]">
+              QRIS ini masih berupa ilustrasi dan belum dapat
+              digunakan untuk pembayaran nyata. Integrasi
+              Payment Gateway akan dilakukan pada tahap berikutnya.
+            </p>
+          </div>
         </section>
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row"><button type="button" onClick={() => navigate("/membership/payment")} className="min-h-12 flex-1 rounded-full border border-[#dfe4ea] bg-white px-5 py-3 text-sm font-bold text-[#5f6b7a] transition hover:bg-[#f9fafb]">Kembali</button><button type="button" onClick={confirmPayment} className="min-h-12 flex-1 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Cek Status Pembayaran</button></div>
       </div>
     </MembershipShell>
   );
 }
 
+
+
 export function MembershipVirtualAccountPage() {
   const member = useMemo(() => readDemoMember(), []);
   const navigate = useNavigate();
+
   const draft = requirePendingPayment(member);
+
   const [bank, setBank] = useState("BCA");
   const [copied, setCopied] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(true);
-  if (!draft) return <Navigate to="/membership" replace />;
-  if (draft.status === "paid") return <Navigate to="/membership/success" replace />;
+
+  if (!draft) {
+    return <Navigate to="/membership" replace />;
+  }
+
   const summary = getMembershipPurchaseSummary(draft);
-  const selectedBank = bankOptions.find((item) => item.id === bank) || bankOptions[0];
+
+  const selectedBank =
+    bankOptions.find((item) => item.id === bank) || bankOptions[0];
+
+  function handleOrderClosed() {
+    const nextDraft = {
+      ...draft,
+      status: "selecting",
+      supabaseOrderId: null,
+      receipt: null,
+    };
+
+    saveMembershipCheckoutDraft(member, nextDraft);
+    navigate("/membership");
+  }
 
   async function copyVa() {
     try {
@@ -683,60 +761,356 @@ export function MembershipVirtualAccountPage() {
 
   return (
     <MembershipShell compact>
-      <Breadcrumb current="Pembayaran VA" onBack={() => navigate("/membership/payment")} />
+      <Breadcrumb current="Pembayaran VA" />
+
       <div className="mx-auto max-w-[800px]">
-        <h1 className="mb-5 text-3xl font-black tracking-tight sm:text-4xl">Pembayaran Virtual Account</h1>
+        <h1 className="mb-5 text-3xl font-black tracking-tight sm:text-4xl">
+          Pembayaran Virtual Account
+        </h1>
+
         <OrderSummary draft={draft} />
+
+        <MembershipOrderStatus
+          orderId={draft.supabaseOrderId}
+          onOrderClosed={handleOrderClosed}
+        />
+
         <section className="mt-5">
-          <h2 className="mb-3 text-base font-extrabold">Pilih Bank</h2>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{bankOptions.map((option) => <button key={option.id} type="button" aria-pressed={bank === option.id} onClick={() => { setBank(option.id); setCopied(false); }} className={`min-h-11 rounded-full border px-3 py-2 text-sm font-bold transition ${bank === option.id ? "border-[#ff6b00] bg-[#ff6b00] text-white" : "border-[#dfe4ea] bg-white text-[#4f5c6d] hover:border-[#ffc49e]"}`}>{option.name}</button>)}</div>
+          <h2 className="mb-3 text-base font-extrabold">
+            Pilih Bank
+          </h2>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {bankOptions.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={bank === option.id}
+                onClick={() => {
+                  setBank(option.id);
+                  setCopied(false);
+                }}
+                className={`min-h-11 rounded-full border px-3 py-2 text-sm font-bold transition ${
+                  bank === option.id
+                    ? "border-[#ff6b00] bg-[#ff6b00] text-white"
+                    : "border-[#dfe4ea] bg-white text-[#4f5c6d] hover:border-[#ffc49e]"
+                }`}
+              >
+                {option.name}
+              </button>
+            ))}
+          </div>
         </section>
+
         <section className="mt-4 rounded-2xl border border-[#e1e6eb] bg-white p-5 sm:p-6">
-          <p className="text-sm font-semibold text-[#788391]">Nomor Virtual Account {selectedBank.id}</p>
-          <p className="mt-3 text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">{selectedBank.number}</p>
-          <button type="button" onClick={copyVa} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#fff0e5] px-4 py-2 text-sm font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"><Icon name="copy" className="h-4 w-4" />{copied ? "Tersalin" : "Salin VA"}</button>
-          <p className="mt-2 text-xs leading-5 text-[#8a95a3]">Nomor di atas merupakan format tampilan dan belum terhubung ke rekening pembayaran.</p>
-          <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4"><span className="text-sm text-[#7b8593]">Total Pembayaran</span><Money value={summary.total} className="text-2xl font-black text-[#f56600]" /></div>
+          <p className="text-sm font-semibold text-[#788391]">
+            Nomor Virtual Account {selectedBank.id}
+          </p>
+
+          <p className="mt-3 text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
+            {selectedBank.number}
+          </p>
+
+          <button
+            type="button"
+            onClick={copyVa}
+            className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#fff0e5] px-4 py-2 text-sm font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
+          >
+            <Icon name="copy" className="h-4 w-4" />
+            {copied ? "Tersalin" : "Salin VA"}
+          </button>
+
+          <p className="mt-2 text-xs leading-5 text-[#8a95a3]">
+            Nomor Virtual Account ini masih berupa contoh.
+            Nomor pembayaran asli akan tersedia setelah
+            integrasi Payment Gateway.
+          </p>
+
+          <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4">
+            <span className="text-sm text-[#7b8593]">
+              Total Pembayaran
+            </span>
+
+            <Money
+              value={summary.total}
+              className="text-2xl font-black text-[#f56600]"
+            />
+          </div>
         </section>
+
         <section className="mt-4 overflow-hidden rounded-2xl border border-[#e1e6eb] bg-white">
-          <button type="button" aria-expanded={instructionsOpen} onClick={() => setInstructionsOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-left font-extrabold"><span>Petunjuk Pembayaran ATM &amp; m-Banking</span><span className={`text-[#7b8593] transition-transform ${instructionsOpen ? "rotate-180" : ""}`}>⌃</span></button>
-          {instructionsOpen && <ol className="space-y-2 px-5 pb-5 text-sm leading-6 text-[#6d7989]"><li>1. Pilih menu Transfer atau Virtual Account pada aplikasi bank.</li><li>2. Masukkan nomor Virtual Account dan periksa total tagihan.</li><li>3. Konfirmasi transaksi setelah kanal pembayaran BugarHub tersedia.</li></ol>}
+          <button
+            type="button"
+            aria-expanded={instructionsOpen}
+            onClick={() =>
+              setInstructionsOpen((open) => !open)
+            }
+            className="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-left font-extrabold"
+          >
+            <span>Petunjuk Pembayaran ATM &amp; m-Banking</span>
+            <span
+              className={`text-[#7b8593] transition-transform ${
+                instructionsOpen ? "rotate-180" : ""
+              }`}
+            >
+              ⌃
+            </span>
+          </button>
+
+          {instructionsOpen && (
+            <ol className="space-y-2 px-5 pb-5 text-sm leading-6 text-[#6d7989]">
+              <li>1. Pilih menu Transfer atau Virtual Account pada aplikasi bank.</li>
+              <li>2. Masukkan nomor Virtual Account dan periksa total tagihan.</li>
+              <li>3. Konfirmasi transaksi setelah kanal pembayaran BugarHub tersedia.</li>
+            </ol>
+          )}
         </section>
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row"><button type="button" onClick={() => navigate("/membership/payment")} className="min-h-12 flex-1 rounded-full border border-[#dfe4ea] bg-white px-5 py-3 text-sm font-bold text-[#5f6b7a] transition hover:bg-[#f9fafb]">Kembali</button><button type="button" onClick={() => navigate("/membership/success")} className="min-h-12 flex-1 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Saya Sudah Bayar</button></div>
       </div>
     </MembershipShell>
   );
 }
 
+
+
 export function MembershipSuccessPage() {
   const member = useMemo(() => readDemoMember(), []);
+  const draft = useMemo(
+    () => readMembershipCheckoutDraft(member),
+    [member]
+  );
+
   const navigate = useNavigate();
-  const [receipt, setReceipt] = useState(() => readMembershipCheckoutDraft(member)?.receipt || null);
-  const [failed, setFailed] = useState(false);
+
+  const [order, setOrder] = useState(null);
+  const [memberData, setMemberData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const saved = completeMembershipPurchase(member, readMembershipCheckoutDraft(member)?.paymentMethod || "QRIS");
-    if (saved) setReceipt(saved);
-    else setFailed(true);
-  }, [member]);
+    let isMounted = true;
 
-  if (!receipt && !failed) return <MembershipShell compact><div className="mx-auto max-w-[640px] py-16 text-center text-[#64748b]">Memeriksa status pembayaran…</div></MembershipShell>;
-  if (!receipt) return <Navigate to="/membership/payment" replace />;
-  const plan = getMembershipPlan(receipt.planId);
-  const tokenOnlyPurchase = !plan && receipt.purchaseType === "tokens";
+    async function verifyPayment() {
+      if (!draft?.supabaseOrderId) {
+        setError("ID pesanan tidak ditemukan.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const result = await fetchMembershipOrder(
+          draft.supabaseOrderId
+        );
+
+        if (!isMounted) return;
+
+        setOrder(result);
+
+        // Hanya mengambil data Membership jika pembayaran
+        // benar-benar sudah terverifikasi.
+        if (
+          result.paymentStatus === "paid" &&
+          result.orderStatus === "paid"
+        ) {
+          const updatedMemberData =
+            await fetchMemberMembershipData();
+
+          if (isMounted) {
+            setMemberData(updatedMemberData);
+          }
+        }
+      } catch (err) {
+        if (!isMounted) return;
+
+        setError(
+          err.message || "Gagal memverifikasi pembayaran."
+        );
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    verifyPayment();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [draft?.supabaseOrderId]);
+
+  function returnToMembership() {
+    const nextDraft = {
+      ...draft,
+      status: "selecting",
+      supabaseOrderId: null,
+      receipt: null,
+    };
+
+    saveMembershipCheckoutDraft(member, nextDraft);
+    navigate("/membership");
+  }
+
+  if (loading) {
+    return (
+      <MembershipShell compact>
+        <div className="mx-auto max-w-[640px] py-16 text-center text-[#64748b]">
+          Memverifikasi pembayaran melalui Supabase...
+        </div>
+      </MembershipShell>
+    );
+  }
+
+  const paymentVerified =
+    order?.paymentStatus === "paid" &&
+    order?.orderStatus === "paid";
+
+  if (!paymentVerified) {
+    const statusMessage = {
+      pending: "Pembayaran belum terverifikasi.",
+      cancelled: "Pesanan telah dibatalkan.",
+      expired: "Waktu pembayaran telah kedaluwarsa.",
+      failed: "Pembayaran gagal diproses.",
+      refunded: "Pembayaran telah dikembalikan.",
+    };
+
+    return (
+      <MembershipShell compact>
+        <Breadcrumb current="Status Pembayaran" />
+
+        <div className="mx-auto max-w-[640px] py-8 text-center">
+          <div className="rounded-2xl border border-[#fed7aa] bg-[#fff7ed] p-6 sm:p-8">
+            <span className="text-3xl">!</span>
+
+            <h1 className="mt-3 text-2xl font-black">
+              {order
+                ? statusMessage[order.paymentStatus] ||
+                  "Pembayaran belum berhasil."
+                : "Tidak dapat memverifikasi pesanan."}
+            </h1>
+
+            <p className="mt-3 text-sm leading-6 text-[#7b8593]">
+              {error ||
+                "Membership dan PT Credits belum diaktifkan. Sistem hanya memberikan manfaat setelah pembayaran terverifikasi."}
+            </p>
+
+            {order && (
+              <p className="mt-4 break-all text-xs text-[#9aa3ae]">
+                Order ID: {order.id}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={
+              order?.paymentStatus === "pending"
+                ? () =>
+                    navigate(
+                      order.paymentMethod === "qris"
+                        ? "/membership/payment/qris"
+                        : "/membership/payment/va"
+                    )
+                : returnToMembership
+            }
+            className="mt-6 min-h-12 w-full rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]"
+          >
+            {order?.paymentStatus === "pending"
+              ? "Kembali ke Halaman Pembayaran"
+              : "Pilih Paket Kembali"}
+          </button>
+        </div>
+      </MembershipShell>
+    );
+  }
 
   return (
     <MembershipShell compact>
       <Breadcrumb current="Pembayaran Berhasil" />
+
       <div className="mx-auto max-w-[700px] py-2 text-center sm:py-6">
-        <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#e4f8ee] text-[#13a66a]"><svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4.5 4.5L19 7" /></svg></span>
-        <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">Pembayaran Berhasil!</h1>
-        <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#6f7b8b] sm:text-base">{tokenOnlyPurchase ? "Token PT telah ditambahkan ke saldo sesi. Masa berlaku membership aktifmu tidak berubah." : `Paket ${plan?.name || "membership"} dan token PT yang termasuk dalam pesanan telah diaktifkan pada akunmu.`}</p>
+        <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#e4f8ee] text-[#13a66a]">
+          <svg
+            viewBox="0 0 24 24"
+            className="h-10 w-10"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m5 12 4.5 4.5L19 7" />
+          </svg>
+        </span>
+
+        <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">
+          Pembayaran Berhasil!
+        </h1>
+
+        <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#6f7b8b] sm:text-base">
+          Pembayaran telah diverifikasi oleh sistem BugarHub.
+          Data Membership dan PT Credits diambil dari Supabase.
+        </p>
+
         <section className="mt-7 rounded-2xl border border-[#e1e6eb] bg-white p-5 text-left sm:p-6">
-          <dl className="space-y-4 text-sm"><div className="flex items-start justify-between gap-4"><dt className="text-[#7b8593]">Transaction ID</dt><dd className="break-all text-right font-extrabold">#{receipt.id}</dd></div><div className="flex items-start justify-between gap-4"><dt className="text-[#7b8593]">Paket</dt><dd className="text-right font-bold">{receipt.itemLabel}</dd></div><div className="flex items-start justify-between gap-4"><dt className="text-[#7b8593]">Metode</dt><dd className="font-bold">{receipt.method === "VA" ? "Virtual Account" : "QRIS"}</dd></div><div className="flex items-start justify-between gap-4"><dt className="text-[#7b8593]">Total</dt><dd className="text-right text-xl font-black text-[#f56600]">{rupiah(receipt.total)}</dd></div><div className="flex items-start justify-between gap-4"><dt className="text-[#7b8593]">Tanggal</dt><dd className="text-right font-bold">{new Date(receipt.date).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}</dd></div><div className="flex items-start justify-between gap-4"><dt className="text-[#7b8593]">Token ditambahkan</dt><dd className="font-bold text-emerald-700">+{receipt.tokensAdded} sesi</dd></div></dl>
+          <dl className="space-y-4 text-sm">
+            <div className="flex items-start justify-between gap-4">
+              <dt className="text-[#7b8593]">Order ID</dt>
+              <dd className="break-all text-right font-extrabold">
+                #{order.id}
+              </dd>
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <dt className="text-[#7b8593]">Metode</dt>
+              <dd className="font-bold">
+                {order.paymentMethod === "virtual_account"
+                  ? "Virtual Account"
+                  : "QRIS"}
+              </dd>
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <dt className="text-[#7b8593]">Total</dt>
+              <dd className="text-right text-xl font-black text-[#f56600]">
+                {rupiah(order.total)}
+              </dd>
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <dt className="text-[#7b8593]">Membership</dt>
+              <dd className="text-right font-bold">
+                {memberData?.activeMembership?.planName ||
+                  "Aktif"}
+              </dd>
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <dt className="text-[#7b8593]">Saldo PT Credits</dt>
+              <dd className="font-bold text-emerald-700">
+                {memberData?.ptCredits ?? 0} sesi
+              </dd>
+            </div>
+          </dl>
         </section>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row"><button type="button" onClick={() => navigate("/book-pt")} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Mulai Booking PT <Icon name="arrow" className="h-4 w-4" /></button><button type="button" onClick={() => navigate("/dashboard")} className="min-h-12 flex-1 rounded-full border border-[#ff6b00] bg-white px-5 py-3 text-sm font-extrabold text-[#f56600] transition hover:bg-[#fff7f0]">Kembali ke Dashboard</button></div>
-        <p className="mt-4 text-xs leading-5 text-[#8a95a3]">Status ini memperbarui data lokal pada aplikasi. Pemrosesan pembayaran nyata membutuhkan integrasi penyedia pembayaran.</p>
+
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <button
+            type="button"
+            onClick={() => navigate("/book-pt")}
+            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]"
+          >
+            Mulai Booking PT
+            <Icon name="arrow" className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard")}
+            className="min-h-12 flex-1 rounded-full border border-[#ff6b00] bg-white px-5 py-3 text-sm font-extrabold text-[#f56600] transition hover:bg-[#fff7f0]"
+          >
+            Kembali ke Dashboard
+          </button>
+        </div>
       </div>
     </MembershipShell>
   );
