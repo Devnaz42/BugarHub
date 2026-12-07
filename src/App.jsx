@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { getStaffSession } from "./utils/staffSession";
 import MembershipRequiredRoute from "./components/MembershipRequiredRoute";
+import RequireMemberRoute from "./components/RequireMemberRoute";
 
 // Public pages
 import LandingPage from "./pages/LandingPage";
@@ -55,21 +56,51 @@ function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/verify-otp" element={<OTPVerificationPage />} />
 
-      {/* Member pages - existing demo behavior retained for this stage */}
-      <Route path="/dashboard" element={<MemberDashboard />} />
-      <Route path="/book-pt" element={<MembershipRequiredRoute><BookPTPage /></MembershipRequiredRoute>} />
-      <Route path="/jadwal" element={<MembershipRequiredRoute><JadwalKelasPage /></MembershipRequiredRoute>} />
-      <Route path="/jadwal-saya" element={<JadwalSayaPage />} />
-      {/* Legacy URL redirects to dashboard because Cek Progres has been removed. */}
-      <Route path="/progres" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/latihan" element={<MembershipRequiredRoute><LatihanPage /></MembershipRequiredRoute>} />
-      <Route path="/profile" element={<MemberProfilePage />} />
-      <Route path="/settings" element={<MemberSettingsPage />} />
-      <Route path="/membership" element={<MembershipPage />} />
-      <Route path="/membership/payment" element={<MembershipPaymentPage />} />
-      <Route path="/membership/payment/qris" element={<MembershipQrisPage />} />
-      <Route path="/membership/payment/va" element={<MembershipVirtualAccountPage />} />
-      <Route path="/membership/success" element={<MembershipSuccessPage />} />
+{/* Member pages - protected by Supabase authentication */}
+<Route element={<RequireMemberRoute />}>
+  <Route path="/dashboard" element={<MemberDashboard />} />
+
+  <Route
+    path="/book-pt"
+    element={
+      <MembershipRequiredRoute>
+        <BookPTPage />
+      </MembershipRequiredRoute>
+    }
+  />
+
+  <Route
+    path="/jadwal"
+    element={
+      <MembershipRequiredRoute>
+        <JadwalKelasPage />
+      </MembershipRequiredRoute>
+    }
+  />
+
+  <Route path="/jadwal-saya" element={<JadwalSayaPage />} />
+
+  {/* Legacy URL redirects to dashboard */}
+  <Route path="/progres" element={<Navigate to="/dashboard" replace />} />
+
+  <Route
+    path="/latihan"
+    element={
+      <MembershipRequiredRoute>
+        <LatihanPage />
+      </MembershipRequiredRoute>
+    }
+  />
+
+  <Route path="/profile" element={<MemberProfilePage />} />
+  <Route path="/settings" element={<MemberSettingsPage />} />
+  <Route path="/membership" element={<MembershipPage />} />
+  <Route path="/membership/payment" element={<MembershipPaymentPage />} />
+  <Route path="/membership/payment/qris" element={<MembershipQrisPage />} />
+  <Route path="/membership/payment/va" element={<MembershipVirtualAccountPage />} />
+  <Route path="/membership/success" element={<MembershipSuccessPage />} />
+</Route>
+
 
       {/* One shared staff login for Admin and PT/Coach */}
       <Route path="/admin/login" element={<AdminLoginPage />} />
