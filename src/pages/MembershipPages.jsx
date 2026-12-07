@@ -12,11 +12,16 @@ import {
   getMembershipPurchaseSummary,
   getActiveMembershipRecord,
   completeMembershipPurchase,
-  MEMBERSHIP_PLANS,
-  PT_TOKEN_PACKS,
   MEMBERSHIP_UPDATED_EVENT,
   rupiah,
 } from "../utils/membershipPurchaseData";
+import {
+  fetchMembershipCatalog,
+  fetchMemberMembershipData,
+  getMembershipPurchaseSummaryFromCatalog,
+  createMembershipOrder,
+} from "../utils/membershipSupabaseData";
+
 
 const bankOptions = [
   { id: "BCA", name: "Bank BCA", number: "88012 0000 0000", logo: "BCA" },
@@ -125,46 +130,162 @@ function getSelectionDraft(member, membershipActive) {
 }
 
 export function MembershipPage() {
+  // Identitas ini sementara masih digunakan untuk draft checkout lokal.
   const member = useMemo(() => readDemoMember(), []);
-  const [entitlement, setEntitlement] = useState(() => getMemberPTEntitlement(member));
-  const [draft, setDraft] = useState(() => getSelectionDraft(member, getMemberPTEntitlement(member).membershipStatus === "active"));
-  const [activeMembership, setActiveMembership] = useState(() => getActiveMembershipRecord(member));
-  const [selectionNotice, setSelectionNotice] = useState("");
-  const navigate = useNavigate();
-  const summary = getMembershipPurchaseSummary(draft);
-  const membershipActive = entitlement.membershipStatus === "active";
-  const tokenOnlySelection = membershipActive && !draft.planId && Boolean(draft.tokenPackId);
-  const canContinue = summary.total > 0 && (membershipActive
-    ? Boolean(draft.planId || draft.tokenPackId)
-    : Boolean(draft.planId));
 
-  useEffect(() => {
-    const refresh = () => {
-      const nextEntitlement = getMemberPTEntitlement(member);
-      setEntitlement(nextEntitlement);
-      setActiveMembership(getActiveMembershipRecord(member));
-      if (nextEntitlement.membershipStatus !== "active") {
-        setDraft((current) => {
-          // A non-active member may keep a selected membership plan, but cannot keep a
-          // token-only selection after the entitlement expires.
-          if (current.planId || !current.tokenPackId) return current;
-          const next = { ...current, purchaseType: "membership", tokenPackId: null, status: "selecting", receipt: null };
-          saveMembershipCheckoutDraft(member, next);
-          return next;
-        });
+  const [catalog, setCatalog] = useState({
+    membershipPlans: [],
+    ptTokenPacks: [],
+  });
+
+  const [entitlement, setEntitlement] = useState({
+    membershipStatus: "inactive",
+    ptCredits: 0,
+  });
+
+  const [draft, setDraft] = useState(() =>
+    getSelectionDraft(
+      member,
+      getMemberPTEntitlement(member).membershipStatus === "active"
+    )
+  );
+
+  const [activeMembership, setActiveMembership] = useState(null);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
+  const [selectionNotice, setSelectionNotice] = useState("");
+
+  const navigate = useNavigate();
+
+  const summary = getMembershipPurchaseSummaryFromCatalog(
+    draft,
+    catalog
+  );
+
+  const membershipActive =
+    entitlement.membershipStatus === "active";
+
+  const tokenOnlySelection =
+    membershipActive && !draft.planId && Boolean(draft.tokenPackId);
+
+  const canContinue =
+    !dataLoading &&
+    !dataError &&
+    summary.total > 0 &&
+    (membershipActive
+      ? Boolean(draft.planId || draft.tokenPackId)
+      : Boolean(draft.planId));
+
+useEffect(() => {
+  let isMounted = true;
+
+  function applyMemberData(nextMemberData) {
+    setEntitlement({
+      membershipStatus: nextMemberData.membershipStatus,
+      ptCredits: nextMemberData.ptCredits,
+    });
+
+    setActiveMembership(nextMemberData.activeMembership);
+
+    // Member nonaktif tidak boleh mempertahankan pilihan token-only.
+    if (nextMemberData.membershipStatus !== "active") {
+      setDraft((current) => {
+        if (current.planId || !current.tokenPackId) {
+          return current;
+        }
+
+        const next = {
+          ...current,
+          purchaseType: "membership",
+          tokenPackId: null,
+          status: "selecting",
+          receipt: null,
+        };
+
+        saveMembershipCheckoutDraft(member, next);
+        return next;
+      });
+    }
+  }
+
+  async function loadInitialData() {
+    setDataLoading(true);
+    setDataError("");
+
+    try {
+      const [nextCatalog, nextMemberData] = await Promise.all([
+        fetchMembershipCatalog(),
+        fetchMemberMembershipData(),
+      ]);
+
+      if (!isMounted) return;
+
+      setCatalog(nextCatalog);
+      applyMemberData(nextMemberData);
+    } catch (error) {
+      if (!isMounted) return;
+
+      console.error("Membership data error:", error);
+      setDataError(
+        error.message || "Gagal mengambil data Membership."
+      );
+    } finally {
+      if (isMounted) {
+        setDataLoading(false);
       }
-    };
-    window.addEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refresh);
-    window.addEventListener(MEMBERSHIP_UPDATED_EVENT, refresh);
-    window.addEventListener("storage", refresh);
-    window.addEventListener("bugarhub-demo-member-updated", refresh);
-    return () => {
-      window.removeEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refresh);
-      window.removeEventListener(MEMBERSHIP_UPDATED_EVENT, refresh);
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("bugarhub-demo-member-updated", refresh);
-    };
-  }, [member]);
+    }
+  }
+
+  async function refreshMemberData() {
+    try {
+      const nextMemberData = await fetchMemberMembershipData();
+
+      if (!isMounted) return;
+
+      applyMemberData(nextMemberData);
+      setDataError("");
+    } catch (error) {
+      if (!isMounted) return;
+
+      console.error("Membership refresh error:", error);
+      setDataError(error.message);
+    }
+  }
+
+  loadInitialData();
+
+  const handleRefresh = () => {
+    refreshMemberData();
+  };
+
+  window.addEventListener(
+    MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
+    handleRefresh
+  );
+
+  window.addEventListener(
+    MEMBERSHIP_UPDATED_EVENT,
+    handleRefresh
+  );
+
+  window.addEventListener("storage", handleRefresh);
+
+  return () => {
+    isMounted = false;
+
+    window.removeEventListener(
+      MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
+      handleRefresh
+    );
+
+    window.removeEventListener(
+      MEMBERSHIP_UPDATED_EVENT,
+      handleRefresh
+    );
+
+    window.removeEventListener("storage", handleRefresh);
+  };
+}, [member]);
 
   function updateDraft(changes) {
     const next = { ...draft, ...changes, status: "selecting", receipt: null };
@@ -222,6 +343,20 @@ export function MembershipPage() {
   return (
     <MembershipShell>
       <Breadcrumb current="Membership & Token PT" />
+      {dataLoading && (
+    <div className="mt-4 rounded-xl bg-white p-4 text-sm text-[#64748b]">
+      Memuat data Membership dari server...
+    </div>
+  )}
+
+  {dataError && (
+    <div
+      role="alert"
+      className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+    >
+      Gagal memuat data Membership: {dataError}
+    </div>
+  )}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#f56600]">Membership &amp; token latihan</p>
@@ -262,7 +397,7 @@ export function MembershipPage() {
         </div>
         {!membershipActive && !draft.planId && <p className="mb-3 text-xs text-[#9a5b2d]">Paket token akan tersedia setelah kamu memilih paket membership.</p>}
         <div className="grid gap-3 sm:grid-cols-3">
-          {PT_TOKEN_PACKS.map((pack) => {
+          {catalog.ptTokenPacks.map((pack) => {
             const selected = draft.tokenPackId === pack.id;
             const tokenLocked = !membershipActive && !draft.planId;
             return (
@@ -281,7 +416,7 @@ export function MembershipPage() {
       <section className="mt-9">
           <div className="mb-4"><h2 className="text-xl font-extrabold sm:text-2xl">Pilih Paket Membership</h2><p className="mt-1 text-sm text-[#7c8796]">Paket dihitung per bulan. Token bonus akan ditambahkan setelah konfirmasi pembayaran.</p></div>
           <div className="grid items-stretch gap-3 lg:grid-cols-3">
-            {MEMBERSHIP_PLANS.map((plan) => {
+            {catalog.membershipPlans.map((plan) => {
               const selected = draft.planId === plan.id;
               return (
                 <button key={plan.id} type="button" aria-pressed={selected} onClick={() => selectMembershipPlan(plan.id)} className={`relative flex h-full flex-col rounded-[22px] border p-5 text-left transition hover:-translate-y-0.5 hover:shadow-md sm:p-6 ${selected ? "border-2 border-[#ff6b00] bg-[#fff7f0] shadow-[0_10px_25px_rgba(255,107,0,0.08)]" : "border-[#e2e7ec] bg-white"}`}>
@@ -329,6 +464,8 @@ export function MembershipPaymentPage() {
   const [promoCode, setPromoCode] = useState(storedDraft?.promoCode || "");
   const [promoMessage, setPromoMessage] = useState("");
   const [method, setMethod] = useState(storedDraft?.paymentMethod || "QRIS");
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const [orderError, setOrderError] = useState("");
 
   const tokenOnlyDraft = draft && !draft.planId && Boolean(draft.tokenPackId);
   const tokenOnlyAllowed = tokenOnlyDraft && getMemberPTEntitlement(member).membershipStatus === "active";
@@ -361,10 +498,65 @@ export function MembershipPaymentPage() {
       setPromoMessage(normalized ? "Kode promo tidak valid." : "Masukkan kode promo terlebih dahulu.");
     }
   }
-  function startPayment() {
-    const next = { ...draft, paymentMethod: method, status: "payment_pending", receipt: null };
-    saveMembershipCheckoutDraft(member, next);
-    navigate(method === "QRIS" ? "/membership/payment/qris" : "/membership/payment/va");
+  async function startPayment() {
+    if (isCreatingOrder) return;
+
+    setIsCreatingOrder(true);
+    setOrderError("");
+
+    try {
+      let orderId = draft.supabaseOrderId;
+
+      // Hindari membuat order ganda ketika Member mencoba kembali.
+      if (orderId) {
+        if (draft.paymentMethod !== method) {
+          throw new Error(
+            "Pesanan sudah dibuat dengan metode pembayaran sebelumnya. Gunakan metode tersebut."
+          );
+        }
+      } else {
+        const catalog = await fetchMembershipCatalog();
+
+        const result = await createMembershipOrder({
+          draft,
+          catalog,
+          paymentMethod: method,
+        });
+
+        orderId = result.orderId;
+      }
+
+      const next = {
+        ...draft,
+        paymentMethod: method,
+        status: "payment_pending",
+        supabaseOrderId: orderId,
+        receipt: null,
+      };
+
+      const saved = saveMembershipCheckoutDraft(member, next);
+
+      if (!saved) {
+        throw new Error(
+          "Pesanan sudah dibuat, tetapi ID pesanan gagal disimpan di browser. Jangan membuat pesanan baru."
+        );
+      }
+
+      setDraft(next);
+
+      navigate(
+        method === "QRIS"
+          ? "/membership/payment/qris"
+          : "/membership/payment/va"
+      );
+    } catch (error) {
+      console.error("Create membership order error:", error);
+      setOrderError(
+        error.message || "Gagal membuat pesanan. Silakan coba kembali."
+      );
+    } finally {
+      setIsCreatingOrder(false);
+    }
   }
 
   return (
@@ -373,6 +565,16 @@ export function MembershipPaymentPage() {
       <div className="mx-auto max-w-[840px]">
         <h1 className="mb-5 text-3xl font-black tracking-tight sm:text-4xl">Pembayaran</h1>
         <OrderSummary draft={draft} />
+
+        {orderError && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {orderError}
+          </p>
+        )}
+
         <section className="mt-6">
           <h2 className="mb-3 text-lg font-extrabold">Metode Pembayaran</h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -389,7 +591,19 @@ export function MembershipPaymentPage() {
           {promoMessage && <p role="status" className={`mt-2 text-xs ${promoMessage.includes("berhasil") ? "text-emerald-700" : "text-rose-600"}`}>{promoMessage}</p>}
           <p className="mt-4 flex items-center justify-center gap-2 text-xs text-[#7b8593]"><Icon name="shield" className="h-4 w-4" /> Pembayaran aman &amp; terverifikasi</p>
         </section>
-        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"><button type="button" onClick={() => navigate("/membership")} className="min-h-11 rounded-full border border-[#dfe4ea] px-5 text-sm font-bold text-[#5f6b7a] transition hover:bg-white">Kembali pilih paket</button><div className="flex items-center justify-between gap-4 sm:justify-end"><div className="text-right"><p className="text-xs text-[#7b8593]">Total Pembayaran</p><p className="text-xl font-black text-[#f56600]">{rupiah(summary.total)}</p></div><button type="button" onClick={startPayment} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Bayar Sekarang <Icon name="arrow" className="h-4 w-4" /></button></div></div>
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <button type="button" onClick={() => navigate("/membership")} className="min-h-11 rounded-full border border-[#dfe4ea] px-5 text-sm font-bold text-[#5f6b7a] transition hover:bg-white">Kembali pilih paket</button><div className="flex items-center justify-between gap-4 sm:justify-end"><div className="text-right"><p className="text-xs text-[#7b8593]">Total Pembayaran</p><p className="text-xl font-black text-[#f56600]">{rupiah(summary.total)}</p></div>
+      <button
+        type="button"
+        onClick={startPayment}
+        disabled={isCreatingOrder}
+        className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100] disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isCreatingOrder ? "Membuat Pesanan..." : "Bayar Sekarang"}
+        <Icon name="arrow" className="h-4 w-4" />
+      </button>
+          </div>
+            </div>
       </div>
     </MembershipShell>
   );
