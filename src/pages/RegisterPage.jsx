@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import loginBackground from "../assets/login-background.jpg";
+import { supabase } from "../lib/supabaseClient";
+
 
 function UserIcon({ className = "h-5 w-5" }) {
   return (
@@ -115,6 +117,7 @@ function RegisterPage() {
   const [showAppleSheet, setShowAppleSheet] = useState(false);
   const [hideAppleEmail, setHideAppleEmail] = useState(true);
   const [providerNotice, setProviderNotice] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!showGooglePicker && !showAppleSheet) return undefined;
@@ -136,21 +139,91 @@ function RegisterPage() {
     };
   }, [showGooglePicker, showAppleSheet]);
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const password = formData.get("password");
-    const confirmPassword = formData.get("confirmPassword");
+ 
+  async function handleSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
 
-    if (password !== confirmPassword) {
-      setNoticeType("error");
-      setNotice("Your passwords do not match. Please check them and try again.");
-      return;
+  setNotice("");
+  setProviderNotice("");
+
+  const formData = new FormData(event.currentTarget);
+
+  const fullName = formData.get("fullName")?.toString().trim();
+  const email = formData.get("email")?.toString().trim().toLowerCase();
+  const phone = formData.get("phone")?.toString().trim();
+  const password = formData.get("password");
+  const confirmPassword = formData.get("confirmPassword");
+
+  // 1. Periksa kesamaan password
+  if (password !== confirmPassword) {
+    setNoticeType("error");
+    setNotice("Password dan konfirmasi password tidak sama.");
+    return;
+  }
+
+  setIsSubmitting(true);
+
+  try {
+    // 2. Daftarkan pengguna ke Supabase Auth
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: fullName,
+          phone: phone,
+        },
+      },
+    });
+
+    if (error) {
+      if (
+        error.message.toLowerCase().includes("already registered")
+      ) {
+        throw new Error("Email sudah terdaftar. Silakan gunakan email lain.");
+      }
+
+      throw error;
     }
 
-    setNoticeType("info");
-    setNotice("The registration form is ready, but account creation has not been connected to a backend yet.");
+    if (!data.user) {
+      throw new Error("Pendaftaran gagal. Silakan coba kembali.");
+    }
+
+    // 3. Akhiri sesi otomatis setelah pendaftaran.
+    // Login Member akan kita integrasikan pada langkah berikutnya.
+    if (data.session) {
+      const { error: logoutError } = await supabase.auth.signOut();
+
+      if (logoutError) {
+        console.warn("Pembersihan sesi setelah register:", logoutError);
+      }
+    }
+
+    // 4. Tampilkan pemberitahuan berhasil
+    setNoticeType("success");
+
+    setNotice(
+      data.session
+        ? "Akun berhasil dibuat! Data sudah tersimpan di BugarHub. Silakan login setelah fitur Login Member terintegrasi."
+        : "Akun berhasil dibuat. Silakan periksa email untuk melakukan verifikasi sebelum login."
+    );
+
+    // 5. Kosongkan password setelah berhasil
+    form.reset();
+
+  } catch (error) {
+    console.error("Register error:", error);
+
+    setNoticeType("error");
+    setNotice(error.message || "Terjadi kesalahan saat membuat akun.");
+
+  } finally {
+    setIsSubmitting(false);
   }
+}
+
 
   function handleProvider(provider) {
     setNotice("");
@@ -314,17 +387,31 @@ function RegisterPage() {
               <span>I agree to the <strong className="font-bold text-[#303437]">Terms &amp; Conditions</strong></span>
             </label>
 
-            <button type="submit" className="group flex h-[54px] w-full items-center justify-center gap-3 rounded-xl bg-[#ff6b00] px-6 text-base font-bold text-white shadow-lg shadow-[#ff6b00]/20 transition hover:-translate-y-0.5 hover:bg-[#f26100] hover:shadow-xl hover:shadow-[#ff6b00]/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 active:translate-y-0 sm:h-[58px] sm:rounded-2xl">
-              Create Account
-              <ArrowRightIcon className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="group flex h-[54px] w-full items-center justify-center gap-3 rounded-xl bg-[#ff6b00] px-6 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSubmitting ? "Creating Account..." : "Create Account"}
+              <ArrowRightIcon className="h-5 w-5" />
             </button>
           </form>
 
-          {notice && (
-            <p role="status" aria-live="polite" className={`mt-3 rounded-xl border px-4 py-3 text-sm leading-5 ${noticeType === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-[#ffd4b5] bg-[#fff7f0] text-[#8a3b06]"}`}>
-              {notice}
-            </p>
-          )}
+        {notice && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`mt-3 rounded-xl border px-4 py-3 text-sm leading-5 ${
+              noticeType === "error"
+                ? "border-red-200 bg-red-50 text-red-700"
+                : noticeType === "success"
+                  ? "border-green-200 bg-green-50 text-green-700"
+                  : "border-[#ffd4b5] bg-[#fff7f0] text-[#8a3b06]"
+            }`}
+          >
+            {notice}
+          </p>
+        )}
 
           <div className="my-5 flex items-center gap-3 sm:my-6">
             <span className="h-px flex-1 bg-[#ff6b00]/65" />
