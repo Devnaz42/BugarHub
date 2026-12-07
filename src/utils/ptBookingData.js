@@ -41,18 +41,27 @@ function normalizeEntitlement(value) {
   };
 }
 
+
 function defaultEntitlement(member) {
-  const explicitStatus = String(member?.membershipStatus || "").toLowerCase();
+  const explicitStatus = String(
+    member?.membershipStatus || ""
+  ).toLowerCase();
+
   const membershipStatus = explicitStatus
     ? (explicitStatus === "active" ? "active" : "inactive")
-    : (member?.isMember === false ? "inactive" : "active");
-  const credits = Number.isFinite(Number(member?.ptCredits)) ? Math.max(0, Number(member.ptCredits)) : 2;
+    : (member?.isMember === true ? "active" : "inactive");
+
+  const credits = Number.isFinite(Number(member?.ptCredits))
+    ? Math.max(0, Number(member.ptCredits))
+    : 0;
+
   return {
     membershipStatus,
     ptCredits: credits,
     updatedAt: new Date().toISOString(),
   };
 }
+
 
 export function getMemberPTEntitlement(member) {
   const memberKey = getDemoMemberKey(member);
@@ -67,7 +76,12 @@ export function getMemberPTEntitlement(member) {
 export function saveMemberPTEntitlement(memberKey, changes) {
   if (!memberKey) return null;
   const all = readEntitlementMap();
-  const current = normalizeEntitlement(all[memberKey] || { membershipStatus: "active", ptCredits: 2 });
+  const current = normalizeEntitlement(
+  all[memberKey] || {
+    membershipStatus: "inactive",
+    ptCredits: 0,
+  }
+);
   const next = normalizeEntitlement({ ...current, ...changes, updatedAt: new Date().toISOString() });
   all[memberKey] = next;
   return writeEntitlementMap(all) ? next : null;
@@ -254,7 +268,7 @@ export function transitionPTBooking(bookingId, nextStatus, changes = {}) {
 
   if (REFUNDABLE_END_STATUSES.has(updated.status) && current.ptCreditCharged && !current.refundProcessed && current.memberKey) {
     const entitlementMap = readEntitlementMap();
-    const currentEntitlement = normalizeEntitlement(entitlementMap[current.memberKey] || { membershipStatus: "active", ptCredits: 0 });
+    const currentEntitlement = normalizeEntitlement(entitlementMap[current.memberKey] || { membershipStatus: "inactive", ptCredits: 0 });
     const nextEntitlement = { ...currentEntitlement, ptCredits: currentEntitlement.ptCredits + 1, updatedAt: new Date().toISOString() };
     entitlementMap[current.memberKey] = nextEntitlement;
     const saved = writeEntitlementMap(entitlementMap);
