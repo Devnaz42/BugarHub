@@ -30,6 +30,11 @@ export function getMidtransServerKey() {
   return serverKey;
 }
 
+export function getMidtransSignatureKey() {
+  const signatureKey = Deno.env.get("MIDTRANS_SIGNATURE_KEY")?.trim();
+  return signatureKey || getMidtransServerKey();
+}
+
 export function getMidtransAuthHeader() {
   return `Basic ${btoa(`${getMidtransServerKey()}:`)}`;
 }

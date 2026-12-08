@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   computeMidtransSignature,
-  getMidtransServerKey,
+  getMidtransSignatureKey,
   jsonResponse,
   midtransRequest,
 } from "../_shared/midtrans.ts";
@@ -40,12 +40,12 @@ Deno.serve(async (req) => {
     }
 
     let verifiedPayload = payload;
-    const serverKey = getMidtransServerKey();
+    const signatureSecret = getMidtransSignatureKey();
     const expectedSignature = await computeMidtransSignature(
       midtransOrderId,
       statusCode,
       grossAmount,
-      serverKey,
+      signatureSecret,
     );
 
     if (signatureKey !== expectedSignature) {

@@ -63,7 +63,6 @@ Deno.serve(async (req) => {
   let supabaseAdmin: ReturnType<typeof createClient> | null = null;
   let acquiredOrderId = "";
   let lockToken = "";
-  let lockSupported = true;
 
   try {
     const authHeader = req.headers.get("Authorization");
@@ -275,11 +274,16 @@ Deno.serve(async (req) => {
       .select("id")
       .maybeSingle();
 
-    if (lockError && /column/i.test(lockError.message || "")) {
-      lockSupported = false;
-    } else if (lockError) {
-      return jsonResponse({ error: lockError.message }, 500);
-    } else if (!lockRow) {
+    if (lockError) {
+      return jsonResponse(
+        {
+          error: `Gagal mengunci transaksi pembayaran: ${lockError.message}`,
+        },
+        500,
+      );
+    }
+
+    if (!lockRow) {
       // Request lain sedang memproses charge untuk order ini. Tunggu singkat lalu pakai hasilnya jika channel sama.
       for (let attempt = 0; attempt < 5; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 450));
@@ -377,6 +381,19 @@ Deno.serve(async (req) => {
           409,
         );
       }
+
+      if (!cancelPrev.ok) {
+        return jsonResponse(
+          {
+            error:
+              cancelPrev.message ||
+              "Gagal membatalkan transaksi Midtrans sebelumnya. Permintaan pembayaran baru dihentikan untuk mencegah tagihan ganda.",
+            expired: Boolean(cancelPrev.expired),
+            midtransStatus: cancelPrev.midtransStatus || null,
+          },
+          cancelPrev.expired ? 409 : 502,
+        );
+      }
     }
 
     const { data: profile } = await supabaseAdmin
@@ -437,23 +454,73 @@ Deno.serve(async (req) => {
       payment_bill_key: paymentInfo.billKey,
       payment_deeplink_url: paymentInfo.deeplinkUrl,
       payment_charge_updated_at: new Date().toISOString(),
+      payment_charge_in_progress_at: null,
+      payment_charge_lock_token: null,
     };
 
-    if (lockSupported) {
-      updatePayload.payment_charge_in_progress_at = null;
-      updatePayload.payment_charge_lock_token = null;
-    }
-
-    const { error: updateError } = await supabaseAdmin
+    const { data: updatedRow, error: updateError } = await supabaseAdmin
       .from("membership_orders")
       .update(updatePayload)
       .eq("id", lockedOrder.id)
-      .eq("payment_status", "pending");
+      .eq("payment_status", "pending")
+      .eq("payment_charge_lock_token", lockToken)
+      .select("id")
+      .maybeSingle();
 
-    if (updateError) {
+    if (updateError || !updatedRow) {
+      const dbErrorReason =
+        updateError?.message ||
+        "Lock token tidak cocok atau status pesanan sudah berubah.";
+
+      const reconcileCancel = await cancelMidtransTransaction(
+        nextMidtransOrderId,
+      );
+
+      if (reconcileCancel.alreadyPaid) {
+        const { data: statusData } = await midtransRequest(
+          `/v2/${encodeURIComponent(nextMidtransOrderId)}/status`,
+          "GET",
+        );
+
+        await supabaseAdmin.rpc("finalize_membership_order_payment", {
+          p_order_id: lockedOrder.id,
+          p_provider: "midtrans",
+          p_provider_reference: String(
+            statusData?.transaction_id || nextMidtransOrderId,
+          ),
+          p_amount: Number(statusData?.gross_amount || lockedOrder.total),
+          p_provider_payload: statusData || {},
+        });
+
+        return jsonResponse(
+          {
+            error: "Pembayaran sudah diterima oleh Midtrans.",
+            alreadyPaid: true,
+          },
+          409,
+        );
+      }
+
+      if (!reconcileCancel.ok) {
+        console.error("CRITICAL: Midtrans charge reconciliation failed", {
+          orderId: lockedOrder.id,
+          nextMidtransOrderId,
+          dbErrorReason,
+          reconcileMessage: reconcileCancel.message,
+        });
+
+        return jsonResponse(
+          {
+            error: `Gagal menyimpan instruksi pembayaran (${dbErrorReason}) dan rekonsiliasi pembatalan Midtrans gagal: ${reconcileCancel.message}`,
+            midtransOrderId: nextMidtransOrderId,
+          },
+          500,
+        );
+      }
+
       return jsonResponse(
         {
-          error: `Pembayaran dibuat di Midtrans tetapi gagal disimpan: ${updateError.message}`,
+          error: `Gagal menyimpan instruksi pembayaran (${dbErrorReason}). Transaksi Midtrans baru telah dibatalkan otomatis.`,
         },
         500,
       );
@@ -486,7 +553,7 @@ Deno.serve(async (req) => {
       500,
     );
   } finally {
-    if (supabaseAdmin && lockSupported && acquiredOrderId && lockToken) {
+    if (supabaseAdmin && acquiredOrderId && lockToken) {
       await supabaseAdmin
         .from("membership_orders")
         .update({
