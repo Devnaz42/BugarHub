@@ -81,9 +81,6 @@ function App() {
 
   <Route path="/jadwal-saya" element={<JadwalSayaPage />} />
 
-  {/* Legacy URL redirects to dashboard */}
-  <Route path="/progres" element={<Navigate to="/dashboard" replace />} />
-
   <Route
     path="/latihan"
     element={
