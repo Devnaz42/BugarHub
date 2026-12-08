@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
 import Logo from "../components/Logo";
@@ -10,7 +10,6 @@ import {
   saveMembershipCheckoutDraft,
   getMembershipPlan,
   getMembershipPurchaseSummary,
-  getActiveMembershipRecord,
   MEMBERSHIP_UPDATED_EVENT,
   rupiah,
 } from "../utils/membershipPurchaseData";
@@ -20,15 +19,179 @@ import {
   getMembershipPurchaseSummaryFromCatalog,
   createMembershipOrder,
   fetchMembershipOrder,
+  chargeMidtransOrder,
 } from "../utils/membershipSupabaseData";
 import MembershipOrderStatus from "../components/MembershipOrderStatus";
+import PaymentChannelDropdown from "../components/PaymentChannelDropdown";
+import PendingPaymentNotice from "../components/PendingPaymentNotice";
 
 
-const bankOptions = [
-  { id: "BCA", name: "Bank BCA", number: "88012 0000 0000", logo: "BCA" },
-  { id: "Mandiri", name: "Bank Mandiri", number: "88013 0000 0000", logo: "M" },
-  { id: "BRI", name: "Bank BRI", number: "88014 0000 0000", logo: "BRI" },
-  { id: "BNI", name: "Bank BNI", number: "88015 0000 0000", logo: "BNI" },
+const paymentChannelOptions = [
+  {
+    id: "BCA",
+    midtransChannel: "bca",
+    coreApiSupported: true,
+    name: "Bank BCA",
+    category: "va",
+    categoryLabel: "Virtual Account",
+    subtitle: "BCA Virtual Account",
+    instructions: [
+      "Buka aplikasi myBCA, BCA mobile, atau ATM BCA.",
+      "Pilih menu Transfer > BCA Virtual Account.",
+      "Masukkan nomor Virtual Account di atas dan periksa total tagihan.",
+      "Konfirmasi pembayaran hingga transaksi berhasil.",
+    ],
+  },
+  {
+    id: "Mandiri",
+    midtransChannel: "mandiri",
+    coreApiSupported: true,
+    name: "Bank Mandiri",
+    category: "va",
+    categoryLabel: "Virtual Account",
+    subtitle: "Mandiri Bill Payment (Kode Perusahaan & Kode Bayar)",
+    instructions: [
+      "Buka aplikasi Livin' by Mandiri atau ATM Mandiri.",
+      "Pilih menu Bayar > Multipayment, lalu masukkan Kode Perusahaan (Biller Code) dan Kode Bayar.",
+      "Periksa detail tagihan BugarHub dan konfirmasi pembayaran.",
+    ],
+  },
+  {
+    id: "BRI",
+    midtransChannel: "bri",
+    coreApiSupported: true,
+    name: "Bank BRI",
+    category: "va",
+    categoryLabel: "Virtual Account",
+    subtitle: "BRI Virtual Account (BRIVA)",
+    instructions: [
+      "Buka aplikasi BRImo atau ATM BRI.",
+      "Pilih menu Pembayaran > BRIVA.",
+      "Masukkan nomor Virtual Account di atas dan selesaikan pembayaran.",
+    ],
+  },
+  {
+    id: "BNI",
+    midtransChannel: "bni",
+    coreApiSupported: true,
+    name: "Bank BNI",
+    category: "va",
+    categoryLabel: "Virtual Account",
+    subtitle: "BNI Virtual Account",
+    instructions: [
+      "Buka aplikasi wondr / BNI Mobile Banking atau ATM BNI.",
+      "Pilih menu Transfer > Virtual Account Billing.",
+      "Masukkan nomor Virtual Account di atas dan konfirmasi pembayaran.",
+    ],
+  },
+  {
+    id: "Permata",
+    midtransChannel: "permata",
+    coreApiSupported: true,
+    name: "Bank Permata",
+    category: "va",
+    categoryLabel: "Virtual Account",
+    subtitle: "Permata Virtual Account",
+    instructions: [
+      "Buka aplikasi PermataMobile X atau ATM Permata.",
+      "Pilih menu Bayar Tagihan > Virtual Account.",
+      "Masukkan nomor Virtual Account di atas dan konfirmasi pembayaran.",
+    ],
+  },
+  {
+    id: "CIMB",
+    midtransChannel: "cimb",
+    coreApiSupported: true,
+    name: "CIMB Niaga",
+    category: "va",
+    categoryLabel: "Virtual Account",
+    subtitle: "CIMB Niaga Virtual Account",
+    instructions: [
+      "Buka aplikasi OCTO Mobile atau ATM CIMB Niaga.",
+      "Pilih menu Transfer > Rekening Ponsel / Virtual Account.",
+      "Masukkan nomor Virtual Account di atas dan konfirmasi pembayaran.",
+    ],
+  },
+  {
+    id: "BSI",
+    midtransChannel: "bsi",
+    coreApiSupported: false,
+    name: "Bank BSI",
+    category: "va",
+    categoryLabel: "Butuh Aktivasi Midtrans",
+    subtitle: "Perlu aktivasi khusus merchant Midtrans / gunakan QRIS",
+    instructions: [
+      "Channel Bank BSI memerlukan aktivasi khusus pada akun merchant Midtrans.",
+      "Untuk pembayaran instan dari BSI Mobile, gunakan metode QRIS atau pilih bank VA lain.",
+    ],
+  },
+  {
+    id: "Danamon",
+    midtransChannel: "danamon",
+    coreApiSupported: false,
+    name: "Bank Danamon",
+    category: "va",
+    categoryLabel: "Butuh Aktivasi Midtrans",
+    subtitle: "Perlu aktivasi khusus merchant Midtrans / gunakan QRIS",
+    instructions: [
+      "Channel Bank Danamon memerlukan aktivasi khusus pada akun merchant Midtrans.",
+      "Untuk pembayaran instan dari D-Bank PRO, gunakan metode QRIS atau pilih bank VA lain.",
+    ],
+  },
+  {
+    id: "GoPay",
+    midtransChannel: "gopay",
+    coreApiSupported: true,
+    name: "GoPay",
+    category: "ewallet",
+    categoryLabel: "E-Wallet",
+    subtitle: "Bayar via aplikasi Gojek / scan QR GoPay",
+    instructions: [
+      "Klik tombol Buka Aplikasi GoPay / Gojek (di HP) atau pindai QR Code GoPay yang muncul.",
+      "Periksa nominal tagihan BugarHub di layar konfirmasi GoPay.",
+      "Masukkan PIN GoPay untuk menyelesaikan pembayaran.",
+    ],
+  },
+  {
+    id: "ShopeePay",
+    midtransChannel: "shopeepay",
+    coreApiSupported: true,
+    name: "ShopeePay",
+    category: "ewallet",
+    categoryLabel: "E-Wallet",
+    subtitle: "Bayar via aplikasi Shopee / ShopeePay",
+    instructions: [
+      "Klik tombol Buka Aplikasi ShopeePay yang muncul setelah tagihan dibuat.",
+      "Konfirmasi nominal pembayaran BugarHub di aplikasi Shopee.",
+      "Masukkan PIN ShopeePay untuk menyelesaikan pembayaran.",
+    ],
+  },
+  {
+    id: "OVO",
+    midtransChannel: "ovo",
+    coreApiSupported: false,
+    name: "OVO",
+    category: "ewallet",
+    categoryLabel: "Butuh Aktivasi Midtrans",
+    subtitle: "Memerlukan aktivasi khusus atau gunakan QRIS",
+    instructions: [
+      "Channel OVO langsung di Core API memerlukan aktivasi khusus pada merchant Midtrans.",
+      "Kamu tetap bisa membayar lewat OVO dengan memilih metode QRIS.",
+    ],
+  },
+  {
+    id: "DANA",
+    midtransChannel: "dana",
+    coreApiSupported: false,
+    name: "DANA",
+    category: "ewallet",
+    categoryLabel: "Butuh Aktivasi Midtrans",
+    subtitle: "Memerlukan aktivasi khusus atau gunakan QRIS",
+    instructions: [
+      "Channel DANA langsung di Core API memerlukan aktivasi khusus pada merchant Midtrans.",
+      "Kamu tetap bisa membayar lewat DANA dengan memilih metode QRIS.",
+    ],
+  },
 ];
 
 function Icon({ name, className = "h-5 w-5" }) {
@@ -89,12 +252,12 @@ function MembershipShell({ children, compact = false }) {
   );
 }
 
-function Breadcrumb({ current, onBack }) {
+function Breadcrumb({ current, onBack, layananTo = "/dashboard" }) {
   return (
     <div className="mb-5 flex flex-wrap items-center gap-2 text-xs font-medium text-[#7d8794] sm:text-sm">
       {onBack ? <button type="button" onClick={onBack} className="inline-flex items-center gap-2 transition hover:text-[#f56600]"><Icon name="back" className="h-4 w-4" /> Kembali</button> : <Link to="/dashboard" className="transition hover:text-[#f56600]">Dashboard</Link>}
       <span aria-hidden="true">›</span>
-      {onBack ? <Link to="/membership" className="hover:text-[#f56600]">Membership &amp; Token PT</Link> : <span>Layanan</span>}
+      {onBack ? <Link to="/membership" className="hover:text-[#f56600]">Membership &amp; Token PT</Link> : <Link to={layananTo} className="transition hover:text-[#f56600]">Layanan</Link>}
       {!onBack && <><span aria-hidden="true">›</span><span className="text-[#f56600]">{current}</span></>}
       {onBack && <><span aria-hidden="true">›</span><span className="text-[#f56600]">{current}</span></>}
     </div>
@@ -289,7 +452,15 @@ useEffect(() => {
 }, [member]);
 
   function updateDraft(changes) {
-    const next = { ...draft, ...changes, status: "selecting", receipt: null };
+    const next = {
+      ...draft,
+      ...changes,
+      status: "selecting",
+      supabaseOrderId: null,
+      supabaseOrderTotal: null,
+      supabaseOrderLabel: null,
+      receipt: null,
+    };
     if (next.planId) {
       next.purchaseType = "membership";
     } else {
@@ -380,6 +551,8 @@ useEffect(() => {
         </div>
       </section>
 
+      <PendingPaymentNotice member={member} className="mt-5" />
+
 
       {!membershipActive && (
         <div className="mt-6 rounded-2xl border border-[#f4c4a2] bg-[#fff7f0] p-4 text-sm leading-6 text-[#99501d]">
@@ -444,14 +617,21 @@ useEffect(() => {
 
 function OrderSummary({ draft }) {
   const summary = getMembershipPurchaseSummary(draft);
+  const displayTotal = summary.total || Number(draft?.supabaseOrderTotal) || 0;
+  const displayTitle = summary.plan
+    ? `${summary.plan.name}${summary.plan.bonusTokens ? ` + Bonus ${summary.plan.bonusTokens} Token PT` : ""}`
+    : summary.tokenPack
+      ? `${summary.tokenPack.name} Token PT`
+      : draft?.supabaseOrderLabel || "Belum ada pilihan";
+
   return (
     <section className="rounded-2xl border border-[#e0e5eb] bg-white p-5 sm:p-6">
       <p className="text-sm font-semibold text-[#788391]">Ringkasan Pesanan</p>
-      <h2 className="mt-3 text-lg font-extrabold">{summary.plan ? `${summary.plan.name}${summary.plan.bonusTokens ? ` + Bonus ${summary.plan.bonusTokens} Token PT` : ""}` : summary.tokenPack ? `${summary.tokenPack.name} Token PT` : "Belum ada pilihan"}</h2>
+      <h2 className="mt-3 text-lg font-extrabold">{displayTitle}</h2>
       {summary.plan && <p className="mt-1 text-sm text-[#697789]">Membership aktif selama satu bulan setelah pembayaran selesai.</p>}
       {summary.tokenPack && summary.plan && <p className="mt-1 text-sm text-[#697789]">Tambahan {summary.tokenPack.tokens} Token PT</p>}
       {summary.tokenPack && !summary.plan && <p className="mt-1 text-sm text-[#697789]">Pembelian token saja. Masa berlaku membership tidak berubah.</p>}
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-t border-[#edf0f3] pt-4"><span className="text-sm text-[#7b8593]">Total Pembayaran</span><Money value={summary.total} className="text-2xl font-black text-[#f56600] sm:text-3xl" /></div>
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-t border-[#edf0f3] pt-4"><span className="text-sm text-[#7b8593]">Total Pembayaran</span><Money value={displayTotal} className="text-2xl font-black text-[#f56600] sm:text-3xl" /></div>
       {(summary.plan && summary.tokenPack || summary.promoDiscount > 0) && <div className="mt-3 space-y-1 text-xs text-[#7b8593]">{summary.plan && <div className="flex justify-between gap-3"><span>Harga membership</span><Money value={summary.membershipSubtotal} /></div>}{summary.tokenPack && <div className="flex justify-between gap-3"><span>{summary.tokenPack.name}</span><Money value={summary.tokenSubtotal} /></div>}{summary.promoDiscount > 0 && <div className="flex justify-between gap-3 text-emerald-700"><span>Diskon promo</span><Money value={-summary.promoDiscount} /></div>}</div>}
     </section>
   );
@@ -579,7 +759,7 @@ export function MembershipPaymentPage() {
         <section className="mt-6">
           <h2 className="mb-3 text-lg font-extrabold">Metode Pembayaran</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {[{ id: "QRIS", icon: "qr", label: "QRIS", description: "Pindai menggunakan aplikasi pembayaran" }, { id: "VA", icon: "bank", label: "Virtual Account", description: "Transfer melalui bank pilihan" }].map((item) => (
+            {[{ id: "QRIS", icon: "qr", label: "QRIS", description: "Pindai menggunakan aplikasi pembayaran" }, { id: "VA", icon: "bank", label: "Virtual Account & E-Wallet", description: "BCA, Mandiri, BRI, BNI, GoPay, ShopeePay, dll." }].map((item) => (
               <button key={item.id} type="button" aria-pressed={method === item.id} onClick={() => updateMethod(item.id)} className={`flex items-center gap-3 rounded-xl border bg-white p-4 text-left transition ${method === item.id ? "border-2 border-[#ff6b00] bg-[#fff8f2]" : "border-[#e1e6eb] hover:border-[#ffc49e]"}`}>
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name={item.icon} /></span><span className="min-w-0 flex-1"><span className="block font-extrabold">{item.label}</span><span className="mt-1 block text-xs text-[#7b8593]">{item.description}</span></span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${method === item.id ? "border-[#ff6b00]" : "border-[#ccd3dc]"}`}>{method === item.id && <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b00]" />}</span>
               </button>
@@ -632,25 +812,11 @@ function QrIllustration() {
 function requirePendingPayment(member) {
   const draft = readMembershipCheckoutDraft(member);
 
-  if (
-    !draft ||
-    !draft.supabaseOrderId ||
-    !draft.planId && !draft.tokenPackId
-  ) {
+  if (!draft || !draft.supabaseOrderId || draft.status !== "payment_pending") {
     return null;
   }
 
-  const tokenOnlyDraft =
-    !draft.planId && Boolean(draft.tokenPackId);
-
-  if (
-    tokenOnlyDraft &&
-    getMemberPTEntitlement(member).membershipStatus !== "active"
-  ) {
-    return null;
-  }
-
-  return draft.status === "payment_pending" ? draft : null;
+  return draft;
 }
 
 
@@ -659,6 +825,54 @@ export function MembershipQrisPage() {
   const navigate = useNavigate();
 
   const draft = requirePendingPayment(member);
+  const orderId = draft?.supabaseOrderId || null;
+
+  const [chargeData, setChargeData] = useState(null);
+  const [isCharging, setIsCharging] = useState(false);
+  const [chargeError, setChargeError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initQrisCharge() {
+      if (!orderId) return;
+
+      setIsCharging(true);
+      setChargeError("");
+
+      try {
+        const result = await chargeMidtransOrder({
+          orderId,
+          channel: "qris",
+        });
+
+        if (isMounted) {
+          setChargeData(result);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setChargeError(
+            err.message || "Gagal memuat kode QRIS dari Midtrans."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsCharging(false);
+        }
+      }
+    }
+
+    initQrisCharge();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [orderId, retryCount]);
+
+  const handleOrderPaid = useCallback(() => {
+    navigate("/membership/success", { replace: true });
+  }, [navigate]);
 
   if (!draft) {
     return <Navigate to="/membership" replace />;
@@ -669,6 +883,8 @@ export function MembershipQrisPage() {
       ...draft,
       status: "selecting",
       supabaseOrderId: null,
+      supabaseOrderTotal: null,
+      supabaseOrderLabel: null,
       receipt: null,
     };
 
@@ -678,7 +894,7 @@ export function MembershipQrisPage() {
 
   return (
     <MembershipShell compact>
-      <Breadcrumb current="Pembayaran QRIS" />
+      <Breadcrumb current="Pembayaran QRIS" layananTo="/membership" />
 
       <div className="mx-auto max-w-[800px]">
         <h1 className="mb-5 text-3xl font-black tracking-tight sm:text-4xl">
@@ -690,14 +906,47 @@ export function MembershipQrisPage() {
         <MembershipOrderStatus
           orderId={draft.supabaseOrderId}
           onOrderClosed={handleOrderClosed}
+          onOrderPaid={handleOrderPaid}
         />
 
         <section className="mt-5 rounded-2xl border border-[#e1e6eb] bg-white p-5 text-center sm:p-7">
           <div className="mx-auto flex max-w-[460px] flex-col items-center">
-            <QrIllustration />
+            {isCharging ? (
+              <div className="flex h-[220px] w-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#ffd1af] bg-[#fffaf5] p-4 sm:h-[250px] sm:w-[250px]">
+                <span className="h-8 w-8 animate-spin rounded-full border-4 border-[#ffd1af] border-t-[#ff6b00]" />
+                <p className="mt-3 text-xs font-bold text-[#9a5b2d]">
+                  Membuat QRIS di Midtrans...
+                </p>
+              </div>
+            ) : chargeData?.qrUrl ? (
+              <img
+                src={chargeData.qrUrl}
+                alt="QRIS Pembayaran BugarHub"
+                className="h-[220px] w-[220px] rounded-xl border border-[#e5e9ef] bg-white p-2 shadow-sm sm:h-[250px] sm:w-[250px]"
+              />
+            ) : (
+              <QrIllustration />
+            )}
+
+            {chargeError && (
+              <div
+                role="alert"
+                className="mt-4 w-full rounded-xl border border-red-200 bg-red-50 p-3 text-left text-xs text-red-700"
+              >
+                <p className="font-bold">QRIS Midtrans belum siap:</p>
+                <p className="mt-1">{chargeError}</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((count) => count + 1)}
+                  className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-700"
+                >
+                  Coba Muat QRIS Lagi
+                </button>
+              </div>
+            )}
 
             <p className="mt-5 text-sm leading-6 text-[#364152]">
-              Pindai QRIS menggunakan GoPay, OVO, ShopeePay,
+              Pindai QRIS menggunakan GoPay, OVO, ShopeePay, DANA,
               atau Mobile Banking.
             </p>
 
@@ -705,11 +954,11 @@ export function MembershipQrisPage() {
               Menunggu konfirmasi pembayaran
             </span>
 
-            <p className="mt-3 text-xs leading-5 text-[#8a95a3]">
-              QRIS ini masih berupa ilustrasi dan belum dapat
-              digunakan untuk pembayaran nyata. Integrasi
-              Payment Gateway akan dilakukan pada tahap berikutnya.
-            </p>
+            {chargeData?.midtransOrderId && (
+              <p className="mt-3 text-xs text-[#8a95a3]">
+                Ref Midtrans: {chargeData.midtransOrderId}
+              </p>
+            )}
           </div>
         </section>
       </div>
@@ -724,25 +973,132 @@ export function MembershipVirtualAccountPage() {
   const navigate = useNavigate();
 
   const draft = requirePendingPayment(member);
+  const orderId = draft?.supabaseOrderId || null;
 
-  const [bank, setBank] = useState("BCA");
-  const [copied, setCopied] = useState(false);
+  const [selectedChannelId, setSelectedChannelId] = useState("BCA");
+  const [hasSyncedInitialChannel, setHasSyncedInitialChannel] = useState(false);
+  const [chargeData, setChargeData] = useState(null);
+  const [isCharging, setIsCharging] = useState(false);
+  const [chargeError, setChargeError] = useState("");
+  const [copiedField, setCopiedField] = useState("");
   const [instructionsOpen, setInstructionsOpen] = useState(true);
+  const [retryCount, setRetryCount] = useState(0);
+
+  const selectedChannel =
+    paymentChannelOptions.find((item) => item.id === selectedChannelId) ||
+    paymentChannelOptions[0];
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadExistingOrderChannel() {
+      if (!orderId || hasSyncedInitialChannel) return;
+
+      try {
+        const existingOrder = await fetchMembershipOrder(orderId);
+        if (!isMounted) return;
+
+        if (existingOrder?.paymentChannel) {
+          const matchedOption = paymentChannelOptions.find(
+            (item) => item.midtransChannel === existingOrder.paymentChannel
+          );
+          if (matchedOption) {
+            setSelectedChannelId(matchedOption.id);
+          }
+        }
+      } catch {
+        // Abaikan dan gunakan channel default.
+      } finally {
+        if (isMounted) {
+          setHasSyncedInitialChannel(true);
+        }
+      }
+    }
+
+    loadExistingOrderChannel();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [orderId, hasSyncedInitialChannel]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initChannelCharge() {
+      if (!orderId || !hasSyncedInitialChannel) return;
+
+      if (!selectedChannel.coreApiSupported) {
+        setChargeData(null);
+        setIsCharging(false);
+        setChargeError(
+          `Channel ${selectedChannel.name} memerlukan aktivasi khusus pada akun merchant Midtrans. Pilih BCA, Mandiri, BRI, BNI, Permata, CIMB, GoPay, ShopeePay, atau gunakan QRIS.`
+        );
+        return;
+      }
+
+      setIsCharging(true);
+      setChargeError("");
+
+      try {
+        const result = await chargeMidtransOrder({
+          orderId,
+          channel: selectedChannel.midtransChannel,
+          callbackUrl: `${window.location.origin}/membership/success`,
+        });
+
+        if (isMounted) {
+          setChargeData(result);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setChargeData(null);
+          setChargeError(
+            err.message ||
+              `Gagal membuat pembayaran ${selectedChannel.name} di Midtrans.`
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsCharging(false);
+        }
+      }
+    }
+
+    initChannelCharge();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    orderId,
+    hasSyncedInitialChannel,
+    selectedChannel.midtransChannel,
+    selectedChannel.coreApiSupported,
+    selectedChannel.name,
+    retryCount,
+  ]);
+
+  const handleOrderPaid = useCallback(() => {
+    navigate("/membership/success", { replace: true });
+  }, [navigate]);
 
   if (!draft) {
     return <Navigate to="/membership" replace />;
   }
 
   const summary = getMembershipPurchaseSummary(draft);
-
-  const selectedBank =
-    bankOptions.find((item) => item.id === bank) || bankOptions[0];
+  const displayTotal = summary.total || Number(draft?.supabaseOrderTotal) || 0;
+  const isEwallet = selectedChannel.category === "ewallet";
+  const isMandiri = selectedChannel.midtransChannel === "mandiri";
 
   function handleOrderClosed() {
     const nextDraft = {
       ...draft,
       status: "selecting",
       supabaseOrderId: null,
+      supabaseOrderTotal: null,
+      supabaseOrderLabel: null,
       receipt: null,
     };
 
@@ -750,22 +1106,23 @@ export function MembershipVirtualAccountPage() {
     navigate("/membership");
   }
 
-  async function copyVa() {
+  async function copyValue(fieldKey, value) {
+    if (!value) return;
     try {
-      await navigator.clipboard.writeText(selectedBank.number);
-      setCopied(true);
+      await navigator.clipboard.writeText(String(value));
+      setCopiedField(fieldKey);
     } catch {
-      setCopied(false);
+      setCopiedField("");
     }
   }
 
   return (
     <MembershipShell compact>
-      <Breadcrumb current="Pembayaran VA" />
+      <Breadcrumb current="Pembayaran VA & E-Wallet" layananTo="/membership" />
 
       <div className="mx-auto max-w-[800px]">
         <h1 className="mb-5 text-3xl font-black tracking-tight sm:text-4xl">
-          Pembayaran Virtual Account
+          Pembayaran Virtual Account &amp; E-Wallet
         </h1>
 
         <OrderSummary draft={draft} />
@@ -773,58 +1130,161 @@ export function MembershipVirtualAccountPage() {
         <MembershipOrderStatus
           orderId={draft.supabaseOrderId}
           onOrderClosed={handleOrderClosed}
+          onOrderPaid={handleOrderPaid}
         />
 
         <section className="mt-5">
           <h2 className="mb-3 text-base font-extrabold">
-            Pilih Bank
+            Pilih Metode Pembayaran
           </h2>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {bankOptions.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={bank === option.id}
-                onClick={() => {
-                  setBank(option.id);
-                  setCopied(false);
-                }}
-                className={`min-h-11 rounded-full border px-3 py-2 text-sm font-bold transition ${
-                  bank === option.id
-                    ? "border-[#ff6b00] bg-[#ff6b00] text-white"
-                    : "border-[#dfe4ea] bg-white text-[#4f5c6d] hover:border-[#ffc49e]"
-                }`}
-              >
-                {option.name}
-              </button>
-            ))}
-          </div>
+          <PaymentChannelDropdown
+            options={paymentChannelOptions}
+            selectedId={selectedChannel.id}
+            onSelect={(channelId) => {
+              setSelectedChannelId(channelId);
+              setCopiedField("");
+            }}
+          />
         </section>
 
         <section className="mt-4 rounded-2xl border border-[#e1e6eb] bg-white p-5 sm:p-6">
-          <p className="text-sm font-semibold text-[#788391]">
-            Nomor Virtual Account {selectedBank.id}
-          </p>
+          {isCharging ? (
+            <div className="flex items-center gap-3 py-4 text-sm font-semibold text-[#64748b]">
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#ffd1af] border-t-[#ff6b00]" />
+              Membuat instruksi {selectedChannel.name} di Midtrans...
+            </div>
+          ) : chargeError ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+            >
+              <p className="font-bold">
+                Instruksi pembayaran {selectedChannel.name} belum tersedia
+              </p>
+              <p className="mt-1 text-xs leading-5">{chargeError}</p>
+              {selectedChannel.coreApiSupported && (
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((count) => count + 1)}
+                  className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-700"
+                >
+                  Coba Buat Ulang
+                </button>
+              )}
+            </div>
+          ) : isMandiri ? (
+            <div className="space-y-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#788391]">
+                  Kode Perusahaan (Biller Code)
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                  <p className="text-2xl font-black tracking-wider text-[#172033]">
+                    {chargeData?.billerCode || "-"}
+                  </p>
+                  {chargeData?.billerCode && (
+                    <button
+                      type="button"
+                      onClick={() => copyValue("biller", chargeData.billerCode)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#fff0e5] px-3.5 py-1.5 text-xs font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
+                    >
+                      <Icon name="copy" className="h-3.5 w-3.5" />
+                      {copiedField === "biller" ? "Tersalin" : "Salin Kode"}
+                    </button>
+                  )}
+                </div>
+              </div>
 
-          <p className="mt-3 text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
-            {selectedBank.number}
-          </p>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#788391]">
+                  Kode Bayar / Virtual Account Mandiri (Bill Key)
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                  <p className="text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
+                    {chargeData?.billKey || "-"}
+                  </p>
+                  {chargeData?.billKey && (
+                    <button
+                      type="button"
+                      onClick={() => copyValue("billKey", chargeData.billKey)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#fff0e5] px-3.5 py-1.5 text-xs font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
+                    >
+                      <Icon name="copy" className="h-3.5 w-3.5" />
+                      {copiedField === "billKey" ? "Tersalin" : "Salin VA"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : isEwallet ? (
+            <div>
+              <p className="text-sm font-semibold text-[#788391]">
+                Pembayaran {selectedChannel.name}
+              </p>
 
-          <button
-            type="button"
-            onClick={copyVa}
-            className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#fff0e5] px-4 py-2 text-sm font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
-          >
-            <Icon name="copy" className="h-4 w-4" />
-            {copied ? "Tersalin" : "Salin VA"}
-          </button>
+              <div className="mt-4 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                {chargeData?.qrUrl && (
+                  <img
+                    src={chargeData.qrUrl}
+                    alt={`QR ${selectedChannel.name}`}
+                    className="h-44 w-44 rounded-xl border border-[#e5e9ef] bg-white p-2 shadow-sm"
+                  />
+                )}
 
-          <p className="mt-2 text-xs leading-5 text-[#8a95a3]">
-            Nomor Virtual Account ini masih berupa contoh.
-            Nomor pembayaran asli akan tersedia setelah
-            integrasi Payment Gateway.
-          </p>
+                <div className="space-y-3">
+                  {chargeData?.deeplinkUrl ? (
+                    <a
+                      href={chargeData.deeplinkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ff6b00] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#e85c00]"
+                    >
+                      Buka Aplikasi {selectedChannel.name}
+                      <Icon name="arrow" className="h-4 w-4" />
+                    </a>
+                  ) : (
+                    <p className="text-sm text-[#4f5c6d]">
+                      Gunakan QR di samping pada aplikasi {selectedChannel.name} untuk menyelesaikan pembayaran.
+                    </p>
+                  )}
+
+                  {chargeData?.midtransOrderId && (
+                    <p className="text-xs text-[#8a95a3]">
+                      Ref Midtrans: {chargeData.midtransOrderId}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <p className="text-sm font-semibold text-[#788391]">
+                Nomor Virtual Account {selectedChannel.id}
+              </p>
+
+              <p className="mt-3 text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
+                {chargeData?.vaNumber || "-"}
+              </p>
+
+              {chargeData?.vaNumber && (
+                <button
+                  type="button"
+                  onClick={() => copyValue("va", chargeData.vaNumber)}
+                  className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#fff0e5] px-4 py-2 text-sm font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
+                >
+                  <Icon name="copy" className="h-4 w-4" />
+                  {copiedField === "va" ? "Tersalin" : "Salin VA"}
+                </button>
+              )}
+
+              {chargeData?.midtransOrderId && (
+                <p className="mt-3 text-xs text-[#8a95a3]">
+                  Ref Midtrans: {chargeData.midtransOrderId}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4">
             <span className="text-sm text-[#7b8593]">
@@ -832,7 +1292,7 @@ export function MembershipVirtualAccountPage() {
             </span>
 
             <Money
-              value={summary.total}
+              value={displayTotal}
               className="text-2xl font-black text-[#f56600]"
             />
           </div>
@@ -847,7 +1307,11 @@ export function MembershipVirtualAccountPage() {
             }
             className="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-left font-extrabold"
           >
-            <span>Petunjuk Pembayaran ATM &amp; m-Banking</span>
+            <span>
+              {isEwallet
+                ? `Petunjuk Pembayaran ${selectedChannel.name}`
+                : "Petunjuk Pembayaran ATM & m-Banking"}
+            </span>
             <span
               className={`text-[#7b8593] transition-transform ${
                 instructionsOpen ? "rotate-180" : ""
@@ -859,9 +1323,11 @@ export function MembershipVirtualAccountPage() {
 
           {instructionsOpen && (
             <ol className="space-y-2 px-5 pb-5 text-sm leading-6 text-[#6d7989]">
-              <li>1. Pilih menu Transfer atau Virtual Account pada aplikasi bank.</li>
-              <li>2. Masukkan nomor Virtual Account dan periksa total tagihan.</li>
-              <li>3. Konfirmasi transaksi setelah kanal pembayaran BugarHub tersedia.</li>
+              {selectedChannel.instructions.map((step, index) => (
+                <li key={step}>
+                  {index + 1}. {step}
+                </li>
+              ))}
             </ol>
           )}
         </section>
@@ -975,7 +1441,7 @@ export function MembershipSuccessPage() {
 
     return (
       <MembershipShell compact>
-        <Breadcrumb current="Status Pembayaran" />
+        <Breadcrumb current="Status Pembayaran" layananTo="/membership" />
 
         <div className="mx-auto max-w-[640px] py-8 text-center">
           <div className="rounded-2xl border border-[#fed7aa] bg-[#fff7ed] p-6 sm:p-8">
@@ -1025,7 +1491,7 @@ export function MembershipSuccessPage() {
 
   return (
     <MembershipShell compact>
-      <Breadcrumb current="Pembayaran Berhasil" />
+      <Breadcrumb current="Pembayaran Berhasil" layananTo="/membership" />
 
       <div className="mx-auto max-w-[700px] py-2 text-center sm:py-6">
         <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#e4f8ee] text-[#13a66a]">
