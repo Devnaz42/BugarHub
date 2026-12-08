@@ -13,7 +13,7 @@ import {
 const LOCK_TTL_MS = 30_000;
 
 const ORDER_SELECT_COLUMNS =
-  "id, member_id, total, payment_method, payment_status, order_status, expires_at, midtrans_order_id, midtrans_transaction_id, payment_channel, payment_qr_url, payment_qr_string, payment_va_number, payment_biller_code, payment_bill_key, payment_deeplink_url";
+  "id, member_id, total, payment_method, payment_status, order_status, expires_at, midtrans_order_id, midtrans_transaction_id, payment_channel, payment_qr_url, payment_qr_string, payment_va_number, payment_biller_code, payment_bill_key, payment_deeplink_url, payment_charge_in_progress_at";
 
 function buildChargeResponseFromOrder(
   order: Record<string, unknown>,
@@ -128,6 +128,20 @@ Deno.serve(async (req) => {
         return jsonResponse({ synced: true, paymentStatus: "paid" });
       }
 
+      const lockTimestampMs = order.payment_charge_in_progress_at
+        ? Date.parse(String(order.payment_charge_in_progress_at))
+        : NaN;
+      if (
+        Number.isFinite(lockTimestampMs) &&
+        lockTimestampMs > Date.now() - LOCK_TTL_MS
+      ) {
+        return jsonResponse({
+          synced: false,
+          switching: true,
+          paymentStatus: order.payment_status,
+        });
+      }
+
       if (
         order.payment_status !== "pending" ||
         order.order_status !== "pending" ||
@@ -179,7 +193,7 @@ Deno.serve(async (req) => {
       }
 
       if (txStatus === "expire") {
-        await supabaseAdmin
+        const { data: expiredRow } = await supabaseAdmin
           .from("membership_orders")
           .update({
             payment_status: "expired",
@@ -187,13 +201,20 @@ Deno.serve(async (req) => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", order.id)
-          .eq("payment_status", "pending");
+          .eq("payment_status", "pending")
+          .eq("midtrans_order_id", order.midtrans_order_id)
+          .is("payment_charge_in_progress_at", null)
+          .select("id")
+          .maybeSingle();
 
-        return jsonResponse({ synced: true, paymentStatus: "expired" });
+        return jsonResponse({
+          synced: Boolean(expiredRow),
+          paymentStatus: expiredRow ? "expired" : order.payment_status,
+        });
       }
 
       if (txStatus === "cancel" || txStatus === "deny") {
-        await supabaseAdmin
+        const { data: cancelledRow } = await supabaseAdmin
           .from("membership_orders")
           .update({
             payment_status: "cancelled",
@@ -201,9 +222,16 @@ Deno.serve(async (req) => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", order.id)
-          .eq("payment_status", "pending");
+          .eq("payment_status", "pending")
+          .eq("midtrans_order_id", order.midtrans_order_id)
+          .is("payment_charge_in_progress_at", null)
+          .select("id")
+          .maybeSingle();
 
-        return jsonResponse({ synced: true, paymentStatus: "cancelled" });
+        return jsonResponse({
+          synced: Boolean(cancelledRow),
+          paymentStatus: cancelledRow ? "cancelled" : order.payment_status,
+        });
       }
 
       return jsonResponse({
