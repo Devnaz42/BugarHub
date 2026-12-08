@@ -1,20 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import coachRizky from "../assets/coach-rizky.jpg";
-import coachSarah from "../assets/coach-sarah.jpg";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
-import { getDemoMemberKey, readDemoMember } from "../utils/demoData";
+import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import {
-  createPTBooking,
-  getBookablePTSlots,
-  getMemberPTEntitlement,
-  MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
-} from "../utils/ptBookingData";
-import {
-  TRAINER_AVAILABILITY_UPDATED_EVENT,
-  TRAINER_SESSIONS_UPDATED_EVENT,
-} from "../utils/trainerWorkspaceData";
+  createSupabasePTBooking,
+  fetchActiveTrainers,
+  fetchAvailablePTSlots,
+} from "../utils/ptBookingSupabaseData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {
@@ -40,27 +33,6 @@ function Icon({ name, className = "h-5 w-5" }) {
   };
   return <svg {...common}>{shapes[name] || shapes.arrow}</svg>;
 }
-
-const coaches = [
-  {
-    id: "trainer-001",
-    name: "Coach Rizky",
-    focus: "Strength & Personal Training",
-    rating: "4.9",
-    sessions: "248 sesi",
-    image: coachRizky,
-    bio: "Fokus pada latihan kekuatan, teknik gerakan, dan program pembentukan otot yang terarah.",
-  },
-  {
-    id: "trainer-account-002",
-    name: "Coach Sarah",
-    focus: "Personal Training",
-    rating: "4.9",
-    sessions: "120+ sesi",
-    image: coachSarah,
-    bio: "Mendampingi latihan kebugaran dan pembentukan rutinitas yang realistis sesuai targetmu.",
-  },
-];
 
 function formatLongDate(value) {
   if (!value) return "Tanggal belum tersedia";
@@ -90,11 +62,32 @@ function formatDateChip(value) {
   };
 }
 
+function getNextPTBookingDates(totalDays = 31) {
+  const dates = [];
+
+  for (let offset = 0; offset < totalDays; offset += 1) {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() + offset);
+    dates.push(
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+    );
+  }
+
+  return dates;
+}
+
 function BookPTPage() {
-  const [member] = useState(readDemoMember);
-  const memberKey = getDemoMemberKey(member);
-  const [entitlement, setEntitlement] = useState(() => getMemberPTEntitlement(member));
-  const [availableSlots, setAvailableSlots] = useState(() => getBookablePTSlots());
+  const [coaches, setCoaches] = useState([]);
+  const [isLoadingPage, setIsLoadingPage] = useState(true);
+  const [pageError, setPageError] = useState("");
+  const [entitlement, setEntitlement] = useState({
+    membershipStatus: "inactive",
+    ptCredits: 0,
+  });
+  const [availableSlots, setAvailableSlots] = useState([]);
+  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+  const [isBooking, setIsBooking] = useState(false);
   const [selectedCoach, setSelectedCoach] = useState(null);
   const [sessionDate, setSessionDate] = useState("");
   const [selectedSlotKey, setSelectedSlotKey] = useState("");
@@ -103,51 +96,87 @@ function BookPTPage() {
   const [confirmedBooking, setConfirmedBooking] = useState(null);
   const [restriction, setRestriction] = useState(null);
 
+  const dateOptions = useMemo(() => getNextPTBookingDates(31), []);
+  const selectedSlot = availableSlots.find((slot) => slot.key === selectedSlotKey) || null;
+  const timeOptions = availableSlots;
+
   useEffect(() => {
-    const refreshSlots = () => setAvailableSlots(getBookablePTSlots());
-    const refreshEntitlement = () => setEntitlement(getMemberPTEntitlement(member));
-    window.addEventListener(TRAINER_AVAILABILITY_UPDATED_EVENT, refreshSlots);
-    window.addEventListener(TRAINER_SESSIONS_UPDATED_EVENT, refreshSlots);
-    window.addEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshEntitlement);
-    window.addEventListener("storage", refreshSlots);
-    window.addEventListener("storage", refreshEntitlement);
+    let isMounted = true;
+
+    async function loadPageData() {
+      setIsLoadingPage(true);
+      setPageError("");
+
+      try {
+        const [trainerData, memberData] = await Promise.all([
+          fetchActiveTrainers(),
+          fetchMemberMembershipData(),
+        ]);
+
+        if (!isMounted) return;
+
+        setCoaches(trainerData);
+        setEntitlement({
+          membershipStatus: memberData.membershipStatus,
+          ptCredits: memberData.ptCredits,
+        });
+      } catch (error) {
+        if (isMounted) {
+          setPageError(error.message || "Gagal memuat data Book PT.");
+        }
+      } finally {
+        if (isMounted) setIsLoadingPage(false);
+      }
+    }
+
+    loadPageData();
     return () => {
-      window.removeEventListener(TRAINER_AVAILABILITY_UPDATED_EVENT, refreshSlots);
-      window.removeEventListener(TRAINER_SESSIONS_UPDATED_EVENT, refreshSlots);
-      window.removeEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshEntitlement);
-      window.removeEventListener("storage", refreshSlots);
-      window.removeEventListener("storage", refreshEntitlement);
+      isMounted = false;
     };
-  }, [member]);
+  }, []);
 
-  const coachSlots = useMemo(
-    () => selectedCoach ? availableSlots.filter((slot) => slot.trainerId === selectedCoach.id) : [],
-    [availableSlots, selectedCoach]
-  );
-  const dateOptions = useMemo(() => [...new Set(coachSlots.map((slot) => slot.date))], [coachSlots]);
-  const timeOptions = useMemo(() => coachSlots.filter((slot) => slot.date === sessionDate), [coachSlots, sessionDate]);
-  const selectedSlot = timeOptions.find((slot) => slot.key === selectedSlotKey) || null;
-  const availableSlotCountByCoach = useMemo(() => {
-    const counts = {};
-    coaches.forEach((coach) => {
-      const coachSlots = availableSlots.filter((slot) => slot.trainerId === coach.id);
-      counts[coach.id] = {
-        today: coachSlots.filter((slot) => slot.date === getTodayISO()).length,
-        upcoming: coachSlots.length,
-      };
+  useEffect(() => {
+    if (!selectedCoach || !sessionDate) return undefined;
+
+    let isCurrentRequest = true;
+
+    async function loadSlots() {
+      setIsLoadingSlots(true);
+      setAvailableSlots([]);
+      setSelectedSlotKey("");
+      setBookingMessage("");
+
+      try {
+        const slots = await fetchAvailablePTSlots(selectedCoach.id, sessionDate);
+        if (!isCurrentRequest) return;
+
+        setAvailableSlots(slots);
+        setSelectedSlotKey(slots[0]?.key || "");
+      } catch (error) {
+        if (isCurrentRequest) {
+          setBookingMessage(error.message || "Gagal mengambil jadwal Trainer.");
+        }
+      } finally {
+        if (isCurrentRequest) setIsLoadingSlots(false);
+      }
+    }
+
+    loadSlots();
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [selectedCoach, sessionDate]);
+
+  async function refreshMemberData() {
+    const memberData = await fetchMemberMembershipData();
+    setEntitlement({
+      membershipStatus: memberData.membershipStatus,
+      ptCredits: memberData.ptCredits,
     });
-    return counts;
-  }, [availableSlots]);
-
-  function refreshMemberData() {
-    setEntitlement(getMemberPTEntitlement(member));
-    setAvailableSlots(getBookablePTSlots());
   }
 
   function openBooking(coach) {
-    refreshMemberData();
-    const currentEntitlement = getMemberPTEntitlement(member);
-    if (currentEntitlement.membershipStatus !== "active") {
+    if (entitlement.membershipStatus !== "active") {
       setRestriction({
         title: "Akses booking terbatas",
         message: "Booking Personal Trainer hanya tersedia untuk member dengan membership aktif.",
@@ -156,7 +185,8 @@ function BookPTPage() {
       });
       return;
     }
-    if (currentEntitlement.ptCredits < 1) {
+
+    if (entitlement.ptCredits < 1) {
       setRestriction({
         title: "Sesi PT tidak tersedia",
         message: "Saldo sesi PT kamu sudah habis. Tambahkan sesi PT sebelum membuat booking baru.",
@@ -165,20 +195,11 @@ function BookPTPage() {
       });
       return;
     }
-    const slots = getBookablePTSlots(coach.id);
-    setAvailableSlots(getBookablePTSlots());
-    if (slots.length === 0) {
-      setRestriction({
-        title: "Belum ada jadwal tersedia",
-        message: `Belum ada slot latihan mendatang yang tersedia untuk ${coach.name}. Silakan periksa kembali nanti atau pilih trainer lain.`,
-        action: "Mengerti",
-        kind: "schedule",
-      });
-      return;
-    }
+
     setSelectedCoach(coach);
-    setSessionDate(slots[0].date);
-    setSelectedSlotKey(slots[0].key);
+    setSessionDate(getTodayISO());
+    setAvailableSlots([]);
+    setSelectedSlotKey("");
     setBookingMessage("");
     setBookingSuccess(false);
     setConfirmedBooking(null);
@@ -186,40 +207,56 @@ function BookPTPage() {
 
   function closeBooking() {
     setSelectedCoach(null);
+    setSessionDate("");
+    setAvailableSlots([]);
+    setSelectedSlotKey("");
     setBookingMessage("");
     setBookingSuccess(false);
     setConfirmedBooking(null);
-    refreshMemberData();
   }
 
-  function handleBookingSubmit(event) {
+  async function handleBookingSubmit(event) {
     event.preventDefault();
+
     if (!selectedCoach || !selectedSlot) {
       setBookingMessage("Pilih tanggal dan slot waktu yang tersedia.");
       return;
     }
-    const result = createPTBooking({
-      member,
-      trainer: { id: selectedCoach.id, name: selectedCoach.name },
-      slot: selectedSlot,
-    });
-    if (!result.ok) {
-      refreshMemberData();
-      const message = {
-        membership: "Membership kamu tidak aktif. Aktifkan membership untuk melanjutkan.",
-        credits: "Sesi PT kamu sudah tidak mencukupi untuk booking ini.",
-        unavailable: "Slot ini baru saja tidak tersedia. Pilih slot lain.",
-        storage: "Booking belum dapat disimpan. Coba lagi.",
-        invalid: "Data booking belum lengkap. Periksa kembali pilihanmu.",
-      }[result.reason] || "Booking belum berhasil disimpan.";
-      setBookingMessage(message);
-      return;
+
+    setIsBooking(true);
+    setBookingMessage("");
+
+    try {
+      const booking = await createSupabasePTBooking({
+        trainerId: selectedCoach.id,
+        slot: selectedSlot,
+        activity: selectedSlot.type || "Personal Training",
+        location: selectedSlot.room || "Area Gym BugarHub",
+        note: selectedSlot.note || null,
+      });
+
+      setConfirmedBooking(booking);
+      setBookingMessage(
+        `Booking berhasil dikonfirmasi untuk ${selectedCoach.name}. Satu sesi PT telah digunakan.`
+      );
+      setBookingSuccess(true);
+
+      try {
+        await refreshMemberData();
+      } catch (refreshError) {
+        console.error("Gagal memperbarui saldo PT setelah booking:", refreshError);
+      }
+    } catch (error) {
+      setBookingMessage(error.message || "Booking belum berhasil disimpan.");
+
+      try {
+        await refreshMemberData();
+      } catch (refreshError) {
+        console.error("Gagal memperbarui data Member:", refreshError);
+      }
+    } finally {
+      setIsBooking(false);
     }
-    setBookingMessage(`Booking ${result.booking.id} berhasil dikonfirmasi untuk ${selectedCoach.name}. Satu sesi PT telah digunakan.`);
-    setBookingSuccess(true);
-    setConfirmedBooking(result.booking);
-    setEntitlement(result.entitlement);
-    setAvailableSlots(getBookablePTSlots());
   }
 
   return (
@@ -247,7 +284,7 @@ function BookPTPage() {
         <section className="mt-6 grid gap-3 sm:grid-cols-2" aria-label="Status sesi PT">
           <article className="flex items-center gap-3 rounded-2xl border border-[#f2d9c7] bg-white p-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e7] text-[#f56600]"><Icon name="shield" /></span>
-            <div><p className="text-xs font-semibold text-[#737a80]">Status membership</p><p className={`mt-1 text-base font-extrabold ${entitlement.membershipStatus === "active" ? "text-emerald-700" : "text-red-600"}`}>{entitlement.membershipStatus === "active" ? "Aktif" : "Tidak aktif"}</p></div>
+            <div><p className="text-xs font-semibold text-[#737a80]">Status membership</p><p className={`mt-1 text-base font-extrabold ${isLoadingPage ? "text-[#737a80]" : entitlement.membershipStatus === "active" ? "text-emerald-700" : "text-red-600"}`}>{isLoadingPage ? "Memuat..." : entitlement.membershipStatus === "active" ? "Aktif" : "Tidak aktif"}</p></div>
           </article>
           <article className="flex items-center gap-3 rounded-2xl border border-[#f2d9c7] bg-white p-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e7] text-[#f56600]"><Icon name="gift" /></span>
@@ -255,26 +292,68 @@ function BookPTPage() {
           </article>
         </section>
 
-        {entitlement.membershipStatus !== "active" && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">Membership kamu tidak aktif. Kamu masih bisa melihat profil trainer, tetapi booking PT memerlukan membership aktif.</div>}
-        {entitlement.membershipStatus === "active" && entitlement.ptCredits < 1 && <div className="mt-4 rounded-xl border border-[#ffd9bf] bg-[#fff7f1] px-4 py-3 text-sm leading-6 text-[#9a480e]">Kamu belum memiliki sesi PT yang dapat digunakan. Tambahkan sesi sebelum mengirim permintaan booking.</div>}
+        {!isLoadingPage && entitlement.membershipStatus !== "active" && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">Membership kamu tidak aktif. Kamu masih bisa melihat profil trainer, tetapi booking PT memerlukan membership aktif.</div>}
+        {!isLoadingPage && entitlement.membershipStatus === "active" && entitlement.ptCredits < 1 && <div className="mt-4 rounded-xl border border-[#ffd9bf] bg-[#fff7f1] px-4 py-3 text-sm leading-6 text-[#9a480e]">Kamu belum memiliki sesi PT yang dapat digunakan. Tambahkan sesi sebelum mengirim permintaan booking.</div>}
 
         <section className="mt-8 grid gap-5 lg:mt-10 lg:grid-cols-2 xl:gap-6" aria-label="Daftar personal trainer">
-          {coaches.map((coach) => {
-            const slotCount = availableSlotCountByCoach[coach.id] || { today: 0, upcoming: 0 };
-            return <article key={coach.id} className="group flex flex-col overflow-hidden rounded-[26px] border border-[#e4e5e5] bg-white shadow-[0_8px_28px_rgba(20,24,28,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#ffd0b1] hover:shadow-[0_14px_32px_rgba(20,24,28,0.08)] sm:flex-row">
-              <div className="relative h-64 shrink-0 overflow-hidden bg-[#f0efec] sm:h-auto sm:min-h-[270px] sm:w-[37%] lg:w-[40%]">
-                <img src={coach.image} alt={coach.name} className="h-full w-full object-cover object-center transition duration-300 group-hover:scale-[1.02]" />
+          {isLoadingPage && (
+            <div className="rounded-2xl border border-[#e4e5e5] bg-white p-6 text-sm text-[#687078] lg:col-span-2">
+              Memuat daftar Trainer dari Supabase...
+            </div>
+          )}
+
+          {!isLoadingPage && pageError && (
+            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm leading-6 text-red-700 lg:col-span-2">
+              {pageError}
+            </div>
+          )}
+
+          {!isLoadingPage && !pageError && coaches.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-[#dfe4e8] bg-white p-8 text-center lg:col-span-2">
+              <p className="font-bold text-[#4c5660]">Belum ada Trainer aktif</p>
+              <p className="mt-1 text-sm text-[#7b838a]">Daftar Trainer akan muncul di sini setelah tersedia di BugarHub.</p>
+            </div>
+          )}
+
+          {!isLoadingPage && !pageError && coaches.map((coach) => (
+            <article key={coach.id} className="group flex flex-col overflow-hidden rounded-[26px] border border-[#e4e5e5] bg-white shadow-[0_8px_28px_rgba(20,24,28,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#ffd0b1] hover:shadow-[0_14px_32px_rgba(20,24,28,0.08)] sm:flex-row">
+              <div className="relative flex h-64 shrink-0 items-center justify-center overflow-hidden bg-[#f0efec] sm:h-auto sm:min-h-[270px] sm:w-[37%] lg:w-[40%]">
+                {coach.image ? (
+                  <img src={coach.image} alt={coach.name} className="h-full w-full object-cover object-center transition duration-300 group-hover:scale-[1.02]" />
+                ) : (
+                  <div className="flex h-full min-h-64 w-full items-center justify-center bg-[#fff1e7] text-5xl font-black text-[#f56600]">
+                    {coach.name?.charAt(0)?.toUpperCase() || "T"}
+                  </div>
+                )}
                 <div className="absolute bottom-3 left-3 rounded-full border border-white/70 bg-white/90 px-3 py-1.5 text-xs font-bold text-[#34383b] backdrop-blur">Personal Trainer</div>
               </div>
               <div className="flex min-w-0 flex-1 flex-col p-5 sm:p-6 lg:p-7">
-                <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold uppercase tracking-[0.1em] text-[#f56600]">{coach.focus}</p><h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{coach.name}</h2></div><div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#fff5ed] px-2.5 py-2 text-sm font-extrabold text-[#24282b]"><Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" /> {coach.rating}</div></div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold uppercase tracking-[0.1em] text-[#f56600]">{coach.focus}</p>
+                    <h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{coach.name}</h2>
+                  </div>
+                  <div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#fff5ed] px-2.5 py-2 text-sm font-extrabold text-[#24282b]">
+                    <Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" />
+                    {coach.rating == null ? "Belum ada rating" : Number(coach.rating).toFixed(1)}
+                  </div>
+                </div>
                 <p className="mt-3 text-sm leading-6 text-[#737a80] sm:text-base">{coach.bio}</p>
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold text-[#687078]"><span className="inline-flex items-center gap-2"><Icon name="person" className="h-4 w-4 text-[#f56600]" />{coach.sessions}</span><span className="h-1 w-1 rounded-full bg-[#c3c6c8]" /><span>Rating member 4.9/5</span></div>
-                <div className="mt-3 text-xs font-semibold"><span className={`rounded-full px-2.5 py-1 ${slotCount.upcoming > 0 ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{slotCount.today > 0 ? `${slotCount.today} slot tersedia hari ini` : slotCount.upcoming > 0 ? "Jadwal tersedia" : "Jadwal belum tersedia"}</span></div>
-                <button type="button" onClick={() => openBooking(coach)} className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-[#ff6b00]/15 transition hover:-translate-y-0.5 hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 active:translate-y-0 sm:mt-auto sm:justify-between sm:text-base">Jadwalkan Sesi <Icon name="arrow" className="h-5 w-5" /></button>
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold text-[#687078]">
+                  <span className="inline-flex items-center gap-2">
+                    <Icon name="person" className="h-4 w-4 text-[#f56600]" />
+                    {coach.experienceYears > 0 ? `${coach.experienceYears} tahun pengalaman` : "Pengalaman belum dicatat"}
+                  </span>
+                </div>
+                <div className="mt-3 text-xs font-semibold">
+                  <span className="rounded-full bg-[#fff5ed] px-2.5 py-1 text-[#b94e00]">Pilih untuk melihat slot jadwal</span>
+                </div>
+                <button type="button" onClick={() => openBooking(coach)} disabled={isLoadingPage} className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-[#ff6b00]/15 transition hover:-translate-y-0.5 hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 sm:mt-auto sm:justify-between sm:text-base">
+                  Jadwalkan Sesi <Icon name="arrow" className="h-5 w-5" />
+                </button>
               </div>
-            </article>;
-          })}
+            </article>
+          ))}
         </section>
 
         <section className="mt-7 flex flex-col gap-4 rounded-[24px] border border-[#ff6b00] bg-[#fff5ed] p-5 sm:flex-row sm:items-center sm:gap-5 sm:p-6 lg:mt-8 lg:p-7">
@@ -336,13 +415,19 @@ function BookPTPage() {
               <form onSubmit={handleBookingSubmit} className="flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
                   <div className="flex items-center gap-3 rounded-2xl border border-[#f1e4da] bg-[#fff7f1] p-3 sm:gap-4 sm:p-4">
-                    <img src={selectedCoach.image} alt={selectedCoach.name} className="h-[76px] w-[76px] shrink-0 rounded-2xl object-cover sm:h-20 sm:w-20" />
+                    {selectedCoach.image ? (
+                      <img src={selectedCoach.image} alt={selectedCoach.name} className="h-[76px] w-[76px] shrink-0 rounded-2xl object-cover sm:h-20 sm:w-20" />
+                    ) : (
+                      <div className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-2xl bg-[#ffe4d3] text-2xl font-black text-[#f56600] sm:h-20 sm:w-20">
+                        {selectedCoach.name?.charAt(0)?.toUpperCase() || "T"}
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <h3 className="text-base font-black text-[#202326] sm:text-lg">{selectedCoach.name}</h3>
                       <p className="mt-0.5 text-sm text-[#687078]">{selectedCoach.focus}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#687078] sm:text-sm">
-                        <span className="inline-flex items-center gap-1.5 text-[#36404a]"><Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" /> {selectedCoach.rating} ({selectedCoach.sessions})</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{coachSlots.some((slot) => slot.date === getTodayISO()) ? "Tersedia Hari Ini" : `${coachSlots.length} slot tersedia`}</span>
+                        <span className="inline-flex items-center gap-1.5 text-[#36404a]"><Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" /> {selectedCoach.rating == null ? "Belum ada rating" : Number(selectedCoach.rating).toFixed(1)}</span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Jadwal dari database</span>
                       </div>
                       <p className="mt-1.5 text-xs font-semibold text-[#b94e00]">Saldo sesi PT kamu: {entitlement.ptCredits} sesi</p>
                     </div>
@@ -352,9 +437,9 @@ function BookPTPage() {
                     <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
                       <div>
                         <h3 id="pick-date-heading" className="text-sm font-extrabold text-[#202326] sm:text-base">Pilih Tanggal</h3>
-                        <p className="mt-1 text-xs text-[#7b838a]">Pilih tanggal yang memiliki slot tersedia.</p>
+                        <p className="mt-1 text-xs text-[#7b838a]">Pilih tanggal untuk memeriksa slot yang tersedia.</p>
                       </div>
-                      <span className="text-xs font-medium text-[#7b838a]">{dateOptions.length} tanggal tersedia</span>
+                      <span className="text-xs font-medium text-[#7b838a]">Periode {dateOptions.length} hari</span>
                     </div>
                     <div className="flex snap-x gap-2 overflow-x-auto pb-1">
                       {dateOptions.map((date) => {
@@ -367,7 +452,7 @@ function BookPTPage() {
                             aria-pressed={isSelected}
                             onClick={() => {
                               setSessionDate(date);
-                              setSelectedSlotKey(coachSlots.find((slot) => slot.date === date)?.key || "");
+                              setSelectedSlotKey("");
                               setBookingMessage("");
                             }}
                             className={`flex min-w-[108px] snap-start flex-1 flex-col items-center justify-center rounded-full border px-4 py-2.5 text-center transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 ${isSelected ? "border-[#ff6b00] bg-[#ff6b00] text-white shadow-sm shadow-[#ff6b00]/15" : "border-[#e0e4e7] bg-white text-[#56616b] hover:border-[#ffb98d] hover:bg-[#fff8f3]"}`}
@@ -388,7 +473,11 @@ function BookPTPage() {
                       </div>
                       <span className="text-xs font-medium text-[#7b838a]">Durasi 60 menit / sesi</span>
                     </div>
-                    {timeOptions.length > 0 ? (
+                    {isLoadingSlots ? (
+                      <div className="rounded-2xl border border-dashed border-[#dfe4e8] bg-[#f8fafb] px-4 py-8 text-center text-sm text-[#7b838a]">
+                        Memeriksa ketersediaan jadwal dari Supabase...
+                      </div>
+                    ) : timeOptions.length > 0 ? (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {timeOptions.map((slot) => {
                           const isSelected = selectedSlotKey === slot.key;
@@ -431,7 +520,7 @@ function BookPTPage() {
                   </div>
                   <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row">
                     <button type="button" onClick={closeBooking} className="min-h-11 rounded-full border border-[#e1e3e4] px-5 text-sm font-bold text-[#555d63] transition hover:bg-[#f7f7f5]">Tutup</button>
-                    <button type="submit" disabled={!selectedSlot || entitlement.ptCredits < 1 || entitlement.membershipStatus !== "active"} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 text-sm font-extrabold text-white shadow-sm shadow-[#ff6b00]/15 transition hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 disabled:cursor-not-allowed disabled:bg-[#f5b184]">Konfirmasi &amp; Lanjut Booking <Icon name="arrow" className="h-4 w-4" /></button>
+                    <button type="submit" disabled={!selectedSlot || isBooking || isLoadingSlots || entitlement.ptCredits < 1 || entitlement.membershipStatus !== "active"} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 text-sm font-extrabold text-white shadow-sm shadow-[#ff6b00]/15 transition hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 disabled:cursor-not-allowed disabled:bg-[#f5b184]">{isBooking ? "Menyimpan Booking..." : "Konfirmasi & Lanjut Booking"} <Icon name="arrow" className="h-4 w-4" /></button>
                   </div>
                 </div>
               </form>

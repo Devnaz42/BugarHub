@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
 import { readDemoMember, DEMO_MEMBER_SESSION_KEY } from "../utils/demoData";
-import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
+import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
+import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import { supabase } from "../lib/supabaseClient";
 
 const serviceItems = [
@@ -56,7 +57,7 @@ function menuItemClass(active = false) {
 
 export default function MemberHeader() {
   const [member, setMember] = useState(readDemoMember);
-  const [membershipStatus, setMembershipStatus] = useState(() => getMemberPTEntitlement(readDemoMember()).membershipStatus);
+  const [membershipStatus, setMembershipStatus] = useState("loading");
   const [servicesOpen, setServicesOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileServicesOpen, setProfileServicesOpen] = useState(false);
@@ -67,20 +68,40 @@ export default function MemberHeader() {
   const isServiceActive = serviceItems.some((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`));
 
   useEffect(() => {
+    let isMounted = true;
+
+    const refreshMembershipStatus = async () => {
+      try {
+        // Status Membership harus dibaca dari Supabase, bukan LocalStorage.
+        const memberData = await fetchMemberMembershipData();
+        if (isMounted) setMembershipStatus(memberData.membershipStatus);
+      } catch (error) {
+        console.error("Gagal memuat status Membership pada header:", error);
+        if (isMounted) setMembershipStatus("unknown");
+      }
+    };
+
     const applyCurrentMember = (nextMember = readDemoMember()) => {
       setMember(nextMember);
-      setMembershipStatus(getMemberPTEntitlement(nextMember).membershipStatus);
     };
     const handleMemberUpdated = (event) => applyCurrentMember(event.detail || readDemoMember());
-    const handleStorage = () => applyCurrentMember(readDemoMember());
-    const handleEntitlementUpdated = () => applyCurrentMember(readDemoMember());
+    const handleStorage = () => {
+      applyCurrentMember(readDemoMember());
+      refreshMembershipStatus();
+    };
+
+    refreshMembershipStatus();
     window.addEventListener("bugarhub-demo-member-updated", handleMemberUpdated);
     window.addEventListener("storage", handleStorage);
-    window.addEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, handleEntitlementUpdated);
+    window.addEventListener("focus", refreshMembershipStatus);
+    window.addEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshMembershipStatus);
+
     return () => {
+      isMounted = false;
       window.removeEventListener("bugarhub-demo-member-updated", handleMemberUpdated);
       window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, handleEntitlementUpdated);
+      window.removeEventListener("focus", refreshMembershipStatus);
+      window.removeEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshMembershipStatus);
     };
   }, []);
 
@@ -214,7 +235,9 @@ async function handleLogout() {
                       <p className="mt-1 break-all text-xs leading-5 text-[#7a8085] sm:text-sm">{member.email || "Email belum diatur"}</p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <span className="rounded-full bg-[#fff0e5] px-2.5 py-1 text-[11px] font-bold text-[#f56600]">Member</span>
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${membershipStatus === "active" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{membershipStatus === "active" ? "Membership Aktif" : "Membership Nonaktif"}</span>
+                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${membershipStatus === "active" ? "bg-emerald-50 text-emerald-700" : membershipStatus === "inactive" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
+                          {membershipStatus === "active" ? "Membership Aktif" : membershipStatus === "inactive" ? "Membership Nonaktif" : membershipStatus === "loading" ? "Memuat Membership..." : "Status Membership Tidak Tersedia"}
+                        </span>
                         <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#f56600] transition hover:underline"><SmallIcon name="edit" className="h-3.5 w-3.5" />Edit Profile</Link>
                       </div>
                     </div>

@@ -28,6 +28,7 @@ import AdminTrainersPage from "./pages/admin/AdminTrainersPage";
 import AdminClassSchedulePage from "./pages/admin/AdminClassSchedulePage";
 import AdminReportsPage from "./pages/admin/AdminReportsPage";
 import AdminProfilePage from "./pages/admin/AdminProfilePage";
+import AdminPTCancellationsPage from "./pages/admin/AdminPTCancellationsPage";
 import TrainerDashboardPage from "./pages/TrainerDashboardPage";
 import TrainerSchedulePage from "./pages/trainer/TrainerSchedulePage";
 import TrainerBookingsPage from "./pages/trainer/TrainerBookingsPage";
@@ -113,6 +114,7 @@ function App() {
       <Route path="/admin/members" element={<RequireStaffRole role="admin"><AdminMembersPage /></RequireStaffRole>} />
       <Route path="/admin/trainers" element={<RequireStaffRole role="admin"><AdminTrainersPage /></RequireStaffRole>} />
       <Route path="/admin/reports" element={<RequireStaffRole role="admin"><AdminReportsPage /></RequireStaffRole>} />
+      <Route path="/admin/pt-cancellations" element={<RequireStaffRole role="admin"><AdminPTCancellationsPage /></RequireStaffRole>} />
       <Route path="/admin/profile" element={<RequireStaffRole role="admin"><AdminProfilePage /></RequireStaffRole>} />
 
       {/* PT/Coach-only workspace */}

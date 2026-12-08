@@ -1,14 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { readDemoMember } from "../utils/demoData";
-import {
-  getMemberPTEntitlement,
-  MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
-} from "../utils/ptBookingData";
-
-function membershipIsInactive() {
-  return getMemberPTEntitlement(readDemoMember()).membershipStatus !== "active";
-}
+import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
+import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 
 function MembershipLockIcon() {
   return (
@@ -21,26 +14,112 @@ function MembershipLockIcon() {
 
 export default function MembershipRequiredRoute({ children }) {
   const navigate = useNavigate();
-  const [inactive, setInactive] = useState(membershipIsInactive);
-
-  const refreshMembership = useCallback(() => {
-    setInactive(membershipIsInactive());
-  }, []);
+  const [membershipState, setMembershipState] = useState({
+    status: "loading",
+    error: "",
+  });
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
-    window.addEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshMembership);
-    window.addEventListener("bugarhub-demo-member-updated", refreshMembership);
-    window.addEventListener("storage", refreshMembership);
-    return () => {
-      window.removeEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshMembership);
-      window.removeEventListener("bugarhub-demo-member-updated", refreshMembership);
-      window.removeEventListener("storage", refreshMembership);
-    };
-  }, [refreshMembership]);
+    let isMounted = true;
+    let latestRequest = 0;
 
-  if (!inactive) return children;
+    const loadMembership = async () => {
+      const requestId = ++latestRequest;
+
+      try {
+        const memberData = await fetchMemberMembershipData();
+
+        if (!isMounted || requestId !== latestRequest) return;
+
+        setMembershipState({
+          status: memberData.membershipStatus,
+          error: "",
+        });
+      } catch (error) {
+        if (!isMounted || requestId !== latestRequest) return;
+
+        setMembershipState({
+          status: "error",
+          error: error.message || "Gagal memeriksa status Membership.",
+        });
+      }
+    };
+
+    const handleRefresh = () => {
+      void loadMembership();
+    };
+
+    // Pemeriksaan pertama ketika komponen dibuka.
+    void loadMembership();
+
+    // Periksa kembali ketika tab mendapatkan fokus.
+    window.addEventListener("focus", handleRefresh);
+
+    // Periksa kembali ketika entitlement berubah.
+    window.addEventListener(
+      MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
+      handleRefresh
+    );
+
+    return () => {
+      isMounted = false;
+      latestRequest += 1;
+
+      window.removeEventListener("focus", handleRefresh);
+
+      window.removeEventListener(
+        MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
+        handleRefresh
+      );
+    };
+  }, [retryKey]);
 
   const returnToDashboard = () => navigate("/dashboard", { replace: true });
+
+  if (membershipState.status === "loading") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#fbfbfa] px-5 text-[#202326]">
+        <div className="rounded-2xl border border-[#e8e8e8] bg-white px-6 py-5 text-center shadow-sm">
+          <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#ffd7bd] border-t-[#f56600]" />
+          <p className="mt-3 text-sm font-semibold text-[#687078]">Memeriksa status Membership...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (membershipState.status === "error") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#fbfbfa] px-5 py-8 text-[#202326]">
+        <section className="w-full max-w-[430px] rounded-[24px] border border-[#e8e8e8] bg-white px-6 py-8 text-center shadow-xl sm:px-8">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#fff0e5] text-[#f56600]">
+            <MembershipLockIcon />
+          </div>
+          <h2 className="mt-4 text-xl font-extrabold">Status Membership Belum Bisa Diperiksa</h2>
+          <p className="mt-2 text-sm leading-6 text-[#737980]">{membershipState.error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setMembershipState({ status: "loading", error: "" });
+              setRetryKey((value) => value + 1);
+            }}
+                        className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]"
+          >
+            Coba Lagi
+          </button>
+          <button
+            type="button"
+            onClick={returnToDashboard}
+            className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg px-5 text-sm font-semibold text-[#6c7379] transition hover:bg-[#f7f7f6]"
+          >
+            Kembali ke Dashboard
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  if (membershipState.status === "active") return children;
 
   return (
     <>

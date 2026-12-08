@@ -167,15 +167,20 @@ export async function fetchMemberMembershipData() {
   const now = Date.now();
   const membershipAccounts = membershipResult.data || [];
 
-  // Cari Membership aktif yang belum kedaluwarsa.
+  // Cari Membership yang benar-benar sudah dimulai
+  // dan belum melewati tanggal kedaluwarsa.
   const activeRecord = membershipAccounts.find((record) => {
     if (record.status !== "active") return false;
 
-    if (!record.expires_at) return true;
+    const startedAt = Date.parse(record.started_at || "");
+    const expiresAt = Date.parse(record.expires_at || "");
 
-    const expiration = Date.parse(record.expires_at);
-
-    return Number.isFinite(expiration) && expiration > now;
+    return (
+      Number.isFinite(startedAt) &&
+      startedAt <= now &&
+      Number.isFinite(expiresAt) &&
+      expiresAt > now
+    );
   });
 
   return {
