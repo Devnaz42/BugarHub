@@ -981,12 +981,13 @@ export function MembershipVirtualAccountPage() {
   const orderId = draft?.supabaseOrderId || null;
 
   const [selectedChannelId, setSelectedChannelId] = useState("BCA");
-  const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [activeCharge, setActiveCharge] = useState(null);
+  const [hasSyncedInitialChannel, setHasSyncedInitialChannel] = useState(false);
+  const [chargeData, setChargeData] = useState(null);
   const [isCharging, setIsCharging] = useState(false);
   const [chargeError, setChargeError] = useState("");
   const [copiedField, setCopiedField] = useState("");
   const [instructionsOpen, setInstructionsOpen] = useState(true);
+  const [retryCount, setRetryCount] = useState(0);
 
   const selectedChannel =
     paymentChannelOptions.find((item) => item.id === selectedChannelId) ||
@@ -995,75 +996,98 @@ export function MembershipVirtualAccountPage() {
   useEffect(() => {
     let isMounted = true;
 
-    async function loadExistingOrder() {
-      if (!orderId) {
-        if (isMounted) setIsInitialLoading(false);
-        return;
-      }
-
-      setIsInitialLoading(true);
+    async function loadExistingOrderChannel() {
+      if (!orderId || hasSyncedInitialChannel) return;
 
       try {
         const existingOrder = await fetchMembershipOrder(orderId);
         if (!isMounted) return;
 
-        if (
-          existingOrder?.paymentStatus === "paid" &&
-          existingOrder?.orderStatus === "paid"
-        ) {
-          navigate("/membership/success", { replace: true });
-          return;
-        }
-
-        const hasExistingInstruction = Boolean(
-          existingOrder?.paymentChannel &&
-            existingOrder?.midtransOrderId &&
-            (existingOrder.vaNumber ||
-              existingOrder.billKey ||
-              existingOrder.qrUrl ||
-              existingOrder.deeplinkUrl)
-        );
-
-        if (hasExistingInstruction) {
+        if (existingOrder?.paymentChannel) {
           const matchedOption = paymentChannelOptions.find(
             (item) => item.midtransChannel === existingOrder.paymentChannel
           );
           if (matchedOption) {
             setSelectedChannelId(matchedOption.id);
           }
-
-          setActiveCharge({
-            orderId: existingOrder.id,
-            midtransOrderId: existingOrder.midtransOrderId,
-            channel: existingOrder.paymentChannel,
-            transactionId: existingOrder.transactionId,
-            qrUrl: existingOrder.qrUrl,
-            qrString: existingOrder.qrString,
-            vaNumber: existingOrder.vaNumber,
-            billerCode: existingOrder.billerCode,
-            billKey: existingOrder.billKey,
-            deeplinkUrl: existingOrder.deeplinkUrl,
-          });
-        } else {
-          setActiveCharge(null);
         }
       } catch {
-        if (isMounted) {
-          setActiveCharge(null);
-        }
+        // Abaikan dan gunakan channel default.
       } finally {
         if (isMounted) {
-          setIsInitialLoading(false);
+          setHasSyncedInitialChannel(true);
         }
       }
     }
 
-    loadExistingOrder();
+    loadExistingOrderChannel();
 
     return () => {
       isMounted = false;
     };
-  }, [orderId, navigate]);
+  }, [orderId, hasSyncedInitialChannel]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initChannelCharge() {
+      if (!orderId || !hasSyncedInitialChannel) return;
+
+      if (!selectedChannel.coreApiSupported) {
+        setChargeData(null);
+        setIsCharging(false);
+        setChargeError(
+          `Channel ${selectedChannel.name} memerlukan aktivasi khusus pada akun merchant Midtrans. Pilih BCA, Mandiri, BRI, BNI, Permata, CIMB, GoPay, ShopeePay, atau gunakan QRIS.`
+        );
+        return;
+      }
+
+      setIsCharging(true);
+      setChargeError("");
+
+      try {
+        const result = await chargeMidtransOrder({
+          orderId,
+          channel: selectedChannel.midtransChannel,
+          callbackUrl: `${window.location.origin}/membership/success`,
+        });
+
+        if (isMounted) {
+          setChargeData(result);
+        }
+      } catch (err) {
+        if (isMounted) {
+          if (err?.alreadyPaid) {
+            navigate("/membership/success", { replace: true });
+            return;
+          }
+          setChargeData(null);
+          setChargeError(
+            err.message ||
+              `Gagal membuat pembayaran ${selectedChannel.name} di Midtrans.`
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsCharging(false);
+        }
+      }
+    }
+
+    initChannelCharge();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    orderId,
+    hasSyncedInitialChannel,
+    selectedChannel.midtransChannel,
+    selectedChannel.coreApiSupported,
+    selectedChannel.name,
+    retryCount,
+    navigate,
+  ]);
 
   const handleOrderPaid = useCallback(() => {
     navigate("/membership/success", { replace: true });
@@ -1077,52 +1101,6 @@ export function MembershipVirtualAccountPage() {
   const displayTotal = summary.total || Number(draft?.supabaseOrderTotal) || 0;
   const isEwallet = selectedChannel.category === "ewallet";
   const isMandiri = selectedChannel.midtransChannel === "mandiri";
-
-  const activeChannelOption = activeCharge
-    ? paymentChannelOptions.find(
-        (item) => item.midtransChannel === activeCharge.channel
-      )
-    : null;
-
-  const isShowingActiveCharge = Boolean(
-    activeCharge && activeCharge.channel === selectedChannel.midtransChannel
-  );
-
-  async function handleRequestChannelCharge() {
-    if (!orderId || isCharging) return;
-
-    if (!selectedChannel.coreApiSupported) {
-      setChargeError(
-        `Channel ${selectedChannel.name} memerlukan aktivasi khusus pada akun merchant Midtrans. Pilih BCA, Mandiri, BRI, BNI, Permata, CIMB, GoPay, ShopeePay, atau gunakan QRIS.`
-      );
-      return;
-    }
-
-    setIsCharging(true);
-    setChargeError("");
-    setCopiedField("");
-
-    try {
-      const result = await chargeMidtransOrder({
-        orderId,
-        channel: selectedChannel.midtransChannel,
-        callbackUrl: `${window.location.origin}/membership/success`,
-      });
-
-      setActiveCharge(result);
-    } catch (err) {
-      if (err?.alreadyPaid) {
-        navigate("/membership/success", { replace: true });
-        return;
-      }
-      setChargeError(
-        err.message ||
-          `Gagal membuat pembayaran ${selectedChannel.name} di Midtrans.`
-      );
-    } finally {
-      setIsCharging(false);
-    }
-  }
 
   function handleOrderClosed() {
     const nextDraft = {
@@ -1173,60 +1151,38 @@ export function MembershipVirtualAccountPage() {
           <PaymentChannelDropdown
             options={paymentChannelOptions}
             selectedId={selectedChannel.id}
-            disabled={isInitialLoading || isCharging}
+            disabled={isCharging}
             onSelect={(channelId) => {
-              if (isInitialLoading || isCharging) return;
+              if (isCharging) return;
               setSelectedChannelId(channelId);
-              setChargeError("");
               setCopiedField("");
             }}
           />
         </section>
 
         <section className="mt-4 rounded-2xl border border-[#e1e6eb] bg-white p-5 sm:p-6">
-          {isInitialLoading || isCharging ? (
+          {isCharging ? (
             <div className="flex items-center gap-3 py-4 text-sm font-semibold text-[#64748b]">
               <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#ffd1af] border-t-[#ff6b00]" />
-              {isInitialLoading
-                ? "Memuat status pembayaran..."
-                : `Membuat instruksi ${selectedChannel.name} di Midtrans...`}
+              Membuat instruksi {selectedChannel.name} di Midtrans...
             </div>
-          ) : !isShowingActiveCharge ? (
-            <div>
-              <p className="text-sm font-semibold text-[#172033]">
-                {activeCharge
-                  ? `Ubah metode ke ${selectedChannel.name}`
-                  : `Bayar dengan ${selectedChannel.name}`}
+          ) : chargeError ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+            >
+              <p className="font-bold">
+                Instruksi pembayaran {selectedChannel.name} belum tersedia
               </p>
-
-              <p className="mt-1.5 text-xs leading-5 text-[#64748b]">
-                {!selectedChannel.coreApiSupported
-                  ? `Channel ${selectedChannel.name} memerlukan aktivasi khusus pada akun merchant Midtrans. Pilih BCA, Mandiri, BRI, BNI, Permata, CIMB, GoPay, ShopeePay, atau gunakan QRIS.`
-                  : activeCharge
-                    ? `Saat ini tagihan aktif menggunakan ${activeChannelOption?.name || activeCharge.channel.toUpperCase()}. Klik tombol di bawah jika ingin mengganti ke ${selectedChannel.name}.`
-                    : `Klik tombol di bawah untuk membuat ${isEwallet ? "tautan / QR pembayaran" : "nomor Virtual Account"} ${selectedChannel.name}.`}
-              </p>
-
-              {chargeError && (
-                <div
-                  role="alert"
-                  className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700"
-                >
-                  {chargeError}
-                </div>
-              )}
-
+              <p className="mt-1 text-xs leading-5">{chargeError}</p>
               {selectedChannel.coreApiSupported && (
                 <button
                   type="button"
                   disabled={isCharging}
-                  onClick={handleRequestChannelCharge}
-                  className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ff6b00] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#e85c00] disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={() => setRetryCount((count) => count + 1)}
+                  className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {activeCharge
-                    ? `Ganti ke ${selectedChannel.name}`
-                    : `Buat Pembayaran ${selectedChannel.name}`}
-                  <Icon name="arrow" className="h-4 w-4" />
+                  Coba Buat Ulang
                 </button>
               )}
             </div>
@@ -1238,12 +1194,12 @@ export function MembershipVirtualAccountPage() {
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-3">
                   <p className="text-2xl font-black tracking-wider text-[#172033]">
-                    {activeCharge?.billerCode || "-"}
+                    {chargeData?.billerCode || "-"}
                   </p>
-                  {activeCharge?.billerCode && (
+                  {chargeData?.billerCode && (
                     <button
                       type="button"
-                      onClick={() => copyValue("biller", activeCharge.billerCode)}
+                      onClick={() => copyValue("biller", chargeData.billerCode)}
                       className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#fff0e5] px-3.5 py-1.5 text-xs font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
                     >
                       <Icon name="copy" className="h-3.5 w-3.5" />
@@ -1259,12 +1215,12 @@ export function MembershipVirtualAccountPage() {
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-3">
                   <p className="text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
-                    {activeCharge?.billKey || "-"}
+                    {chargeData?.billKey || "-"}
                   </p>
-                  {activeCharge?.billKey && (
+                  {chargeData?.billKey && (
                     <button
                       type="button"
-                      onClick={() => copyValue("billKey", activeCharge.billKey)}
+                      onClick={() => copyValue("billKey", chargeData.billKey)}
                       className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#fff0e5] px-3.5 py-1.5 text-xs font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
                     >
                       <Icon name="copy" className="h-3.5 w-3.5" />
@@ -1281,18 +1237,18 @@ export function MembershipVirtualAccountPage() {
               </p>
 
               <div className="mt-4 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-                {activeCharge?.qrUrl && (
+                {chargeData?.qrUrl && (
                   <img
-                    src={activeCharge.qrUrl}
+                    src={chargeData.qrUrl}
                     alt={`QR ${selectedChannel.name}`}
                     className="h-44 w-44 rounded-xl border border-[#e5e9ef] bg-white p-2 shadow-sm"
                   />
                 )}
 
                 <div className="space-y-3">
-                  {activeCharge?.deeplinkUrl ? (
+                  {chargeData?.deeplinkUrl ? (
                     <a
-                      href={activeCharge.deeplinkUrl}
+                      href={chargeData.deeplinkUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ff6b00] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#e85c00]"
@@ -1306,9 +1262,9 @@ export function MembershipVirtualAccountPage() {
                     </p>
                   )}
 
-                  {activeCharge?.midtransOrderId && (
+                  {chargeData?.midtransOrderId && (
                     <p className="text-xs text-[#8a95a3]">
-                      Ref Midtrans: {activeCharge.midtransOrderId}
+                      Ref Midtrans: {chargeData.midtransOrderId}
                     </p>
                   )}
                 </div>
@@ -1321,13 +1277,13 @@ export function MembershipVirtualAccountPage() {
               </p>
 
               <p className="mt-3 text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
-                {activeCharge?.vaNumber || "-"}
+                {chargeData?.vaNumber || "-"}
               </p>
 
-              {activeCharge?.vaNumber && (
+              {chargeData?.vaNumber && (
                 <button
                   type="button"
-                  onClick={() => copyValue("va", activeCharge.vaNumber)}
+                  onClick={() => copyValue("va", chargeData.vaNumber)}
                   className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#fff0e5] px-4 py-2 text-sm font-extrabold text-[#f56600] transition hover:bg-[#ffe5d1]"
                 >
                   <Icon name="copy" className="h-4 w-4" />
@@ -1335,9 +1291,9 @@ export function MembershipVirtualAccountPage() {
                 </button>
               )}
 
-              {activeCharge?.midtransOrderId && (
+              {chargeData?.midtransOrderId && (
                 <p className="mt-3 text-xs text-[#8a95a3]">
-                  Ref Midtrans: {activeCharge.midtransOrderId}
+                  Ref Midtrans: {chargeData.midtransOrderId}
                 </p>
               )}
             </div>
