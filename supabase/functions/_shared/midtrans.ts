@@ -44,18 +44,32 @@ export async function midtransRequest(
   method = "POST",
   body?: Record<string, unknown>,
 ) {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    Authorization: getMidtransAuthHeader(),
+  };
+
+  if (body) {
+    headers["Content-Type"] = "application/json";
+  }
+
   const response = await fetch(`${getMidtransBaseUrl()}${path}`, {
     method,
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      Authorization: getMidtransAuthHeader(),
-    },
+    headers,
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 
-  const data = await response.json().catch(() => ({}));
-  return { ok: response.ok, status: response.status, data };
+  const rawText = await response.text().catch(() => "");
+  let data: Record<string, unknown> = {};
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      data = { rawText };
+    }
+  }
+
+  return { ok: response.ok, status: response.status, data, rawText };
 }
 
 export interface MidtransCancelResult {
@@ -75,7 +89,11 @@ export async function cancelMidtransTransaction(
   }
 
   try {
-    const { data } = await midtransRequest(
+    const {
+      status: cancelHttpStatus,
+      data,
+      rawText,
+    } = await midtransRequest(
       `/v2/${encodeURIComponent(midtransOrderId)}/cancel`,
       "POST",
     );
@@ -92,7 +110,11 @@ export async function cancelMidtransTransaction(
       };
     }
 
-    const { ok: statusOk, data: statusData } = await midtransRequest(
+    const {
+      ok: statusOk,
+      status: statusHttpStatus,
+      data: statusData,
+    } = await midtransRequest(
       `/v2/${encodeURIComponent(midtransOrderId)}/status`,
       "GET",
     );
@@ -134,14 +156,36 @@ export async function cancelMidtransTransaction(
       };
     }
 
+    console.warn("Midtrans /cancel did not confirm cancellation", {
+      midtransOrderId,
+      cancelHttpStatus,
+      cancelCode,
+      txStatus,
+      statusHttpStatus,
+      currentStatus,
+      errorMessage:
+        data?.status_message ||
+        data?.error ||
+        data?.error_messages ||
+        rawText.slice(0, 200),
+    });
+
+    const detailMessage =
+      typeof data?.status_message === "string"
+        ? data.status_message
+        : typeof data?.error === "string"
+          ? data.error
+          : Array.isArray(data?.error_messages)
+            ? data.error_messages.join(", ")
+            : rawText
+              ? rawText.slice(0, 200)
+              : "Midtrans belum mengonfirmasi pembatalan transaksi.";
+
     return {
       ok: false,
       midtransStatus: currentStatus || txStatus || null,
-      statusCode: cancelCode || null,
-      message:
-        typeof data?.status_message === "string"
-          ? data.status_message
-          : "Midtrans belum mengonfirmasi pembatalan transaksi.",
+      statusCode: cancelCode || String(cancelHttpStatus || ""),
+      message: detailMessage,
     };
   } catch (error) {
     return {
