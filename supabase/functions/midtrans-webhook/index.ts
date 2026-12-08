@@ -88,7 +88,9 @@ Deno.serve(async (req) => {
 
     const { data: order, error: findError } = await supabaseAdmin
       .from("membership_orders")
-      .select("id, midtrans_order_id, payment_status, order_status")
+      .select(
+        "id, midtrans_order_id, payment_status, order_status, payment_charge_in_progress_at",
+      )
       .eq("midtrans_order_id", midtransOrderId)
       .maybeSingle();
 
@@ -144,10 +146,24 @@ Deno.serve(async (req) => {
       return jsonResponse({ received: true, status: "expired" });
     }
 
+    const lockTimestampMs = order.payment_charge_in_progress_at
+      ? Date.parse(order.payment_charge_in_progress_at)
+      : NaN;
+    const isChargeSwitchingInProgress =
+      Number.isFinite(lockTimestampMs) &&
+      lockTimestampMs > Date.now() - 30_000;
+
     if (
       isCurrentPending &&
       (effectiveStatus === "cancel" || effectiveStatus === "deny")
     ) {
+      if (isChargeSwitchingInProgress) {
+        return jsonResponse({
+          received: true,
+          ignored: "charge_switch_in_progress",
+        });
+      }
+
       await supabaseAdmin
         .from("membership_orders")
         .update({
