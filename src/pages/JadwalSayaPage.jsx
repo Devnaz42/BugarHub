@@ -2,9 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
 import { getDemoMemberKey, readDemoMember } from "../utils/demoData";
-import { CLASS_RESERVATIONS_UPDATED_EVENT, getClassReservations, saveClassReservations } from "../utils/classReservationData";
-import { getMemberPTEntitlement, getPTBookingsForMember, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, requestPTBookingCancellation } from "../utils/ptBookingData";
-import { TRAINER_SESSIONS_UPDATED_EVENT } from "../utils/trainerWorkspaceData";
+import {
+  CLASS_RESERVATIONS_UPDATED_EVENT,
+  getClassReservations,
+  saveClassReservations,
+} from "../utils/classReservationData";
+import {
+  fetchMemberPTBookings,
+  requestSupabasePTBookingCancellation,
+} from "../utils/jadwalSayaSupabaseData";
+import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const paths = {
@@ -28,31 +35,63 @@ export default function JadwalSayaPage() {
   const [member] = useState(readDemoMember);
   const memberKey = getDemoMemberKey(member);
   const [allReservations, setAllReservations] = useState(getClassReservations);
-  const [ptBookings, setPTBookings] = useState(() => getPTBookingsForMember(memberKey));
-  const [ptEntitlement, setPTEntitlement] = useState(() => getMemberPTEntitlement(member));
+  const [ptBookings, setPTBookings] = useState([]);
+  const [ptEntitlement, setPTEntitlement] = useState({ ptCredits: 0 });
+  const [ptLoading, setPTLoading] = useState(true);
+  const [ptError, setPTError] = useState("");
   const [ptNotice, setPTNotice] = useState("");
   const [cancellationTarget, setCancellationTarget] = useState(null);
   const [cancellationReason, setCancellationReason] = useState("");
+  const [isCancelling, setIsCancelling] = useState(false);
 
   useEffect(() => {
-    const refreshBookings = () => setPTBookings(getPTBookingsForMember(memberKey));
-    const refreshEntitlement = () => setPTEntitlement(getMemberPTEntitlement(member));
-    const refreshClassReservations = () => setAllReservations(getClassReservations());
+    let isMounted = true;
+    let latestRequest = 0;
+
+    const refreshPTData = async () => {
+      const requestId = ++latestRequest;
+
+      try {
+        const [bookings, membershipData] = await Promise.all([
+          fetchMemberPTBookings(),
+          fetchMemberMembershipData(),
+        ]);
+
+        if (!isMounted || requestId !== latestRequest) return;
+
+        setPTBookings(bookings);
+        setPTEntitlement({ ptCredits: membershipData.ptCredits });
+        setPTError("");
+      } catch (error) {
+        if (!isMounted || requestId !== latestRequest) return;
+        setPTError(error.message || "Gagal mengambil data Jadwal PT dari Supabase.");
+      } finally {
+        if (isMounted && requestId === latestRequest) setPTLoading(false);
+      }
+    };
+
+    const refreshClassReservations = () => {
+      setAllReservations(getClassReservations());
+    };
+
+    const handleFocus = () => {
+      void refreshPTData();
+    };
+
+    void refreshPTData();
+
+    window.addEventListener("focus", handleFocus);
     window.addEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClassReservations);
-    window.addEventListener(TRAINER_SESSIONS_UPDATED_EVENT, refreshBookings);
-    window.addEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshEntitlement);
-    window.addEventListener("storage", refreshBookings);
-    window.addEventListener("storage", refreshEntitlement);
     window.addEventListener("storage", refreshClassReservations);
+
     return () => {
+      isMounted = false;
+      latestRequest += 1;
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClassReservations);
-      window.removeEventListener(TRAINER_SESSIONS_UPDATED_EVENT, refreshBookings);
-      window.removeEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshEntitlement);
-      window.removeEventListener("storage", refreshBookings);
-      window.removeEventListener("storage", refreshEntitlement);
       window.removeEventListener("storage", refreshClassReservations);
     };
-  }, [member, memberKey]);
+  }, []);
   const reservations = useMemo(
     () => allReservations
       .filter((item) => item.memberKey === memberKey)
@@ -71,33 +110,49 @@ export default function JadwalSayaPage() {
     setCancellationReason("");
   }
 
-  function submitPTCancellation(event) {
+  async function submitPTCancellation(event) {
     event.preventDefault();
+
     const booking = cancellationTarget;
     const reason = cancellationReason.trim();
-    if (!booking || !reason) {
-      setPTNotice("Tuliskan alasan pembatalan terlebih dahulu.");
+
+    if (!booking || reason.length < 3) {
+      setPTNotice("Alasan pembatalan minimal 3 karakter.");
       return;
     }
-    const result = requestPTBookingCancellation({ bookingId: booking.id, memberKey, reason });
-    if (!result.ok) {
-      const message = result.reason === "not_found"
-        ? "Booking tidak ditemukan pada akun ini. Muat ulang halaman dan periksa booking yang dipilih."
-        : "Permintaan pembatalan tidak dapat diproses karena status booking sudah berubah.";
-      setPTNotice(message);
+
+    setIsCancelling(true);
+
+    try {
+      await requestSupabasePTBookingCancellation({
+        bookingId: booking.id,
+        reason,
+      });
+
+      const [bookings, membershipData] = await Promise.all([
+        fetchMemberPTBookings(),
+        fetchMemberMembershipData(),
+      ]);
+
+      setPTBookings(bookings);
+      setPTEntitlement({ ptCredits: membershipData.ptCredits });
+      setPTError("");
+      setPTNotice(
+        `Permintaan pembatalan ${booking.id} berhasil dikirim. PT Credits akan dikembalikan jika pembatalan disetujui Admin.`
+      );
       setCancellationTarget(null);
-      return;
+      setCancellationReason("");
+    } catch (error) {
+      setPTNotice(error.message || "Permintaan pembatalan gagal diproses.");
+    } finally {
+      setIsCancelling(false);
     }
-    setPTBookings(getPTBookingsForMember(memberKey));
-    setPTNotice(`Permintaan pembatalan ${booking.id} dikirim. Sesi PT baru akan dikembalikan setelah PT/Coach menyetujuinya.`);
-    setCancellationTarget(null);
-    setCancellationReason("");
   }
 
   const statusLabels = {
-    requested: "Menunggu konfirmasi PT/Coach",
+    requested: "Menunggu konfirmasi",
     confirmed: "Dikonfirmasi",
-    cancellation_requested: "Menunggu persetujuan pembatalan",
+    cancellation_requested: "Menunggu persetujuan Admin",
     cancelled: "Dibatalkan",
     completed: "Selesai",
     declined: "Ditolak",
@@ -125,16 +180,17 @@ export default function JadwalSayaPage() {
         </section>
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f2dece] bg-[#fff6ef] px-4 py-3 text-sm text-[#87593b] sm:px-5">
-          <span className="font-bold">{reservations.length} reservasi kelas · {ptBookings.length} booking PT · {ptEntitlement.ptCredits} sesi PT tersisa</span>
-          <span className="text-xs sm:text-sm">Booking PT dan kelas langsung tercatat jika slot tersedia. Pembatalan booking PT oleh member tetap memerlukan persetujuan trainer.</span>
+          <span className="font-bold">{reservations.length} reservasi kelas · {ptLoading ? "Memuat booking PT..." : `${ptBookings.length} booking PT`} · {ptEntitlement.ptCredits} sesi PT tersisa</span>
+          <span className="text-xs sm:text-sm">Booking PT tersimpan di Supabase. Pembatalan booking PT oleh Member memerlukan persetujuan Admin.</span>
         </div>
 
         <section className="mt-6 rounded-[24px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] sm:p-6" aria-label="Booking Personal Trainer">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f56600]">Latihan personal</p><h2 className="mt-1 text-xl font-black sm:text-2xl">Booking PT Saya</h2><p className="mt-1 text-sm leading-6 text-[#737a80]">Booking langsung dikonfirmasi selama slot tersedia. Pembatalan member tetap memerlukan persetujuan trainer.</p></div><Link to="/book-pt" className="inline-flex w-fit items-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#eb6100]">Cari PT <Icon name="arrow" className="h-4 w-4" /></Link></div>
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f56600]">Latihan personal</p><h2 className="mt-1 text-xl font-black sm:text-2xl">Booking PT Saya</h2><p className="mt-1 text-sm leading-6 text-[#737a80]">Booking langsung dikonfirmasi selama slot tersedia. Pembatalan Member memerlukan persetujuan Admin.</p></div><Link to="/book-pt" className="inline-flex w-fit items-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#eb6100]">Cari PT <Icon name="arrow" className="h-4 w-4" /></Link></div>
           {ptNotice && <div role="status" aria-live="polite" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-[#ffd0ae] bg-[#fff5ed] px-4 py-3 text-sm leading-6 text-[#9d4300]"><span>{ptNotice}</span><button type="button" onClick={() => setPTNotice("")} aria-label="Tutup pemberitahuan" className="font-bold">×</button></div>}
-          {ptBookings.length === 0 ? <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="dumbbell" /></div><p className="mt-3 text-sm font-bold text-[#34383b]">Belum ada booking PT</p><p className="mt-1 text-xs text-[#737a80]">Booking yang berhasil dibuat akan langsung muncul di sini.</p></div> : <div className="mt-4 space-y-3">{ptBookings.map((booking) => {
+          {ptError && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"><span>{ptError}</span><button type="button" onClick={() => window.location.reload()} className="font-bold underline">Muat ulang</button></div>}
+          {ptLoading ? <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat booking PT dari database...</p></div> : ptError && ptBookings.length === 0 ? <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Data booking PT belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi lalu muat ulang halaman.</p></div> : ptBookings.length === 0 ? <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="dumbbell" /></div><p className="mt-3 text-sm font-bold text-[#34383b]">Belum ada booking PT</p><p className="mt-1 text-xs text-[#737a80]">Booking yang berhasil dibuat akan langsung muncul di sini.</p></div> : <div className="mt-4 space-y-3">{ptBookings.map((booking) => {
             const statusClass = booking.status === "confirmed" ? "bg-emerald-50 text-emerald-700" : booking.status === "requested" ? "bg-blue-50 text-blue-700" : booking.status === "cancellation_requested" ? "bg-amber-50 text-amber-700" : booking.status === "completed" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600";
-            return <article key={booking.id} className="grid gap-3 rounded-xl border border-[#e7e9eb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[#263346]">{booking.type}</h3>{booking.status !== "confirmed" && <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>{statusLabels[booking.status] || booking.status}</span>}</div><p className="mt-1 text-xs text-[#8a97aa]">{booking.id} · {booking.trainerName || "PT/Coach"}</p><p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{formatLongDate(booking.date)}</p><p className="mt-1 flex items-center gap-2 text-sm text-[#737a80]"><Icon name="clock" className="h-4 w-4" />{booking.startTime}–{booking.endTime}</p><p className="mt-1 text-xs text-[#737a80]">Lokasi: {booking.room || "Area Gym BugarHub"}</p>{booking.cancellationReason && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">Alasan pembatalan: {booking.cancellationReason}</p>}{booking.ptCreditRefunded && <p className="mt-2 text-xs font-bold text-emerald-700">Sesi PT telah dikembalikan ke saldo.</p>}</div><div className="flex flex-col items-start gap-2 sm:items-end">{["requested", "confirmed"].includes(booking.status) && <button type="button" onClick={() => openPTCancellation(booking)} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2 text-xs font-bold text-[#697077] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Icon name="close" className="h-4 w-4" />Ajukan pembatalan</button>}{booking.status === "cancellation_requested" && <span className="text-xs font-semibold text-amber-700">Menunggu keputusan PT/Coach</span>}{booking.status === "declined" && <span className="text-xs font-semibold text-slate-600">Permintaan booking ditolak</span>}</div></article>;
+            return <article key={booking.id} className="grid gap-3 rounded-xl border border-[#e7e9eb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[#263346]">{booking.type}</h3>{booking.status !== "confirmed" && <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>{statusLabels[booking.status] || booking.status}</span>}</div><p className="mt-1 text-xs text-[#8a97aa]">{booking.id} · {booking.trainerName || "PT/Coach"}</p><p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{formatLongDate(booking.date)}</p><p className="mt-1 flex items-center gap-2 text-sm text-[#737a80]"><Icon name="clock" className="h-4 w-4" />{booking.startTime}–{booking.endTime}</p><p className="mt-1 text-xs text-[#737a80]">Lokasi: {booking.room || "Area Gym BugarHub"}</p>{booking.cancellationReason && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">Alasan pembatalan: {booking.cancellationReason}</p>}{booking.ptCreditRefunded && <p className="mt-2 text-xs font-bold text-emerald-700">Sesi PT telah dikembalikan ke saldo.</p>}</div><div className="flex flex-col items-start gap-2 sm:items-end">{booking.status === "confirmed" && <button type="button" onClick={() => openPTCancellation(booking)} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2 text-xs font-bold text-[#697077] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Icon name="close" className="h-4 w-4" />Ajukan pembatalan</button>}{booking.status === "cancellation_requested" && <span className="text-xs font-semibold text-amber-700">Menunggu persetujuan Admin</span>}{booking.status === "declined" && <span className="text-xs font-semibold text-slate-600">Permintaan booking ditolak</span>}</div></article>;
           })}</div>}
         </section>
 
@@ -171,7 +227,7 @@ export default function JadwalSayaPage() {
           </section>
         )}
 
-        <p className="mt-6 text-xs leading-5 text-[#969da2]">Perubahan booking dan reservasi saat ini tersimpan di browser yang sama. Integrasi server akan ditambahkan pada tahap backend.</p>
+        <p className="mt-6 text-xs leading-5 text-[#969da2]">Booking PT tersimpan di Supabase. Reservasi kelas masih tersimpan secara lokal di browser.</p>
       </div>
       {cancellationTarget && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172033]/45 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setCancellationTarget(null); }}>
@@ -180,7 +236,7 @@ export default function JadwalSayaPage() {
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f56600]">Booking PT</p>
                 <h2 id="member-cancel-title" className="mt-1 text-xl font-black text-[#263346]">Ajukan pembatalan</h2>
-                <p className="mt-1 text-sm leading-6 text-[#738095]">Pembatalan ini akan dikirim ke PT/Coach. Sesi PT dikembalikan setelah permintaan disetujui.</p>
+                <p className="mt-1 text-sm leading-6 text-[#738095]">Pembatalan ini akan diajukan kepada Admin. PT Credits dikembalikan jika permintaan disetujui.</p>
               </div>
               <button type="button" onClick={() => setCancellationTarget(null)} className="rounded-lg px-2 py-1 text-xl text-[#7b8798] hover:bg-slate-100" aria-label="Tutup dialog">×</button>
             </div>
@@ -194,7 +250,7 @@ export default function JadwalSayaPage() {
               <textarea id="member-cancellation-reason" value={cancellationReason} onChange={(event) => setCancellationReason(event.target.value)} required minLength={3} rows={4} placeholder="Jelaskan alasan kamu ingin membatalkan sesi..." className="w-full resize-y rounded-xl border border-[#dce2e9] px-3 py-2.5 text-sm text-[#263346] outline-none transition placeholder:text-[#a0aaba] focus:border-[#ff6b00] focus:ring-4 focus:ring-[#ff6b00]/10" />
               <div className="mt-4 flex flex-col-reverse justify-end gap-2 sm:flex-row">
                 <button type="button" onClick={() => setCancellationTarget(null)} className="rounded-xl border border-[#dce2e9] px-4 py-2.5 text-sm font-bold text-[#68778d] hover:bg-slate-50">Kembali</button>
-                <button type="submit" disabled={cancellationReason.trim().length < 3} className="rounded-xl bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#e85f00] disabled:cursor-not-allowed disabled:opacity-50">Kirim permintaan</button>
+                <button type="submit" disabled={cancellationReason.trim().length < 3 || isCancelling} className="rounded-xl bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#e85f00] disabled:cursor-not-allowed disabled:opacity-50">{isCancelling ? "Mengirim..." : "Kirim permintaan"}</button>
               </div>
             </form>
           </section>

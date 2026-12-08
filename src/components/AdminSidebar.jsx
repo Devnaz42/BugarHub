@@ -37,6 +37,7 @@ const adminNavItems = [
   { label: "Jadwal Kelas", to: "/admin/jadwal-kelas", icon: "calendar" },
   { label: "Kelola Member", to: "/admin/members", icon: "users" },
   { label: "Kelola Trainer", to: "/admin/trainers", icon: "dumbbell" },
+  { label: "Pembatalan PT", to: "/admin/pt-cancellations", icon: "clock" },
   { label: "Laporan", to: "/admin/reports", icon: "chart" },
 ];
 
