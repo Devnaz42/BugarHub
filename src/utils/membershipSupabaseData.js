@@ -484,14 +484,20 @@ async function parseEdgeFunctionError(error, fallbackMessage) {
     try {
       const errorBody = await error.context.json();
       if (errorBody?.error) {
-        return errorBody.error;
+        return {
+          message: errorBody.error,
+          alreadyPaid: Boolean(errorBody.alreadyPaid),
+        };
       }
     } catch {
       // Abaikan jika body bukan JSON.
     }
   }
 
-  return error?.message || fallbackMessage;
+  return {
+    message: error?.message || fallbackMessage,
+    alreadyPaid: false,
+  };
 }
 
 /**
@@ -533,8 +539,11 @@ export async function fetchMembershipOrder(orderId) {
   return mapOrderPaymentDetails(data);
 }
 
+const inFlightChargeRequests = new Map();
+
 /**
  * Membuat / mengambil instruksi pembayaran Midtrans Core API lewat Edge Function.
+ * Permintaan bersamaan untuk orderId + channel yang sama dideduplikasi untuk mencegah double-charge.
  */
 export async function chargeMidtransOrder({
   orderId,
@@ -545,76 +554,88 @@ export async function chargeMidtransOrder({
     throw new Error("Order ID dan metode pembayaran wajib dipilih.");
   }
 
-  const { data, error } = await supabase.functions.invoke(
-    "charge-midtrans",
-    {
-      body: {
-        orderId,
-        channel,
-        ...(callbackUrl ? { callbackUrl } : {}),
-      },
-    }
-  );
+  const dedupeKey = `${orderId}:${String(channel).toLowerCase()}`;
+  const existingRequest = inFlightChargeRequests.get(dedupeKey);
+  if (existingRequest) {
+    return existingRequest;
+  }
 
-  if (error) {
-    const message = await parseEdgeFunctionError(
-      error,
-      "Gagal menghubungkan ke server pembayaran Midtrans."
+  const requestPromise = (async () => {
+    const { data, error } = await supabase.functions.invoke(
+      "charge-midtrans",
+      {
+        body: {
+          orderId,
+          channel,
+          ...(callbackUrl ? { callbackUrl } : {}),
+        },
+      }
     );
-    throw new Error(message);
-  }
 
-  if (data?.error) {
-    throw new Error(data.error);
-  }
+    if (error) {
+      const parsed = await parseEdgeFunctionError(
+        error,
+        "Gagal menghubungkan ke server pembayaran Midtrans."
+      );
+      const err = new Error(parsed.message);
+      err.alreadyPaid = parsed.alreadyPaid;
+      throw err;
+    }
 
-  return data;
+    if (data?.error) {
+      const err = new Error(data.error);
+      err.alreadyPaid = Boolean(data.alreadyPaid);
+      throw err;
+    }
+
+    return data;
+  })().finally(() => {
+    inFlightChargeRequests.delete(dedupeKey);
+  });
+
+  inFlightChargeRequests.set(dedupeKey, requestPromise);
+  return requestPromise;
 }
 
 /**
- * Membatalkan pesanan melalui Edge Function Midtrans dan RPC Supabase.
+ * Membatalkan pesanan melalui Edge Function cancel-midtrans.
+ * Status database hanya berubah ke cancelled setelah Midtrans mengonfirmasi pembatalan.
  */
 export async function cancelMembershipOrder(orderId) {
   if (!orderId) {
     throw new Error("ID pesanan tidak ditemukan.");
   }
 
-  try {
-    const { data: fnData, error: fnError } =
-      await supabase.functions.invoke("cancel-midtrans", {
-        body: { orderId },
-      });
-
-    if (!fnError && ["cancelled", "expired"].includes(fnData?.status)) {
-      window.dispatchEvent(new Event("bugarhub-membership-updated"));
-      return fnData.status;
-    }
-  } catch {
-    // Fallback ke RPC langsung jika Edge Function belum di-deploy.
-  }
-
-  const { data, error } = await supabase.rpc(
-    "cancel_membership_order",
+  const { data, error } = await supabase.functions.invoke(
+    "cancel-midtrans",
     {
-      p_order_id: orderId,
+      body: { orderId },
     }
   );
 
   if (error) {
-    throw new Error(
-      `Gagal membatalkan pesanan: ${error.message}`
+    const parsed = await parseEdgeFunctionError(
+      error,
+      "Gagal membatalkan transaksi di Midtrans."
     );
+    const err = new Error(parsed.message);
+    err.alreadyPaid = parsed.alreadyPaid;
+    throw err;
   }
 
-  if (!["cancelled", "expired"].includes(data)) {
+  if (data?.error) {
+    throw new Error(data.error);
+  }
+
+  if (!["cancelled", "expired"].includes(data?.status)) {
     throw new Error(
-      "Supabase mengembalikan status pembatalan yang tidak dikenal."
+      "Pembatalan belum dikonfirmasi oleh Midtrans."
     );
   }
 
   window.dispatchEvent(new Event("bugarhub-membership-updated"));
 
-  return data;
+  return data.status;
 }
 
 /**

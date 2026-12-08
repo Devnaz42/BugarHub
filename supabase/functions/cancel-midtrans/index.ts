@@ -53,15 +53,36 @@ Deno.serve(async (req) => {
 
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceRoleKey);
 
-    const { data: order } = await supabaseAdmin
+    const { data: order, error: orderError } = await supabaseAdmin
       .from("membership_orders")
-      .select("id, midtrans_order_id, payment_status")
+      .select("id, midtrans_order_id, payment_status, order_status")
       .eq("id", orderId)
       .eq("member_id", user.id)
       .maybeSingle();
 
-    if (order?.midtrans_order_id && order.payment_status === "pending") {
-      await cancelMidtransTransaction(order.midtrans_order_id);
+    if (orderError || !order) {
+      return jsonResponse(
+        { error: "Pesanan tidak ditemukan atau bukan milik akun ini." },
+        404,
+      );
+    }
+
+    if (order.midtrans_order_id && order.payment_status === "pending") {
+      const cancelResult = await cancelMidtransTransaction(
+        order.midtrans_order_id,
+      );
+
+      if (!cancelResult.ok) {
+        return jsonResponse(
+          {
+            error: cancelResult.message,
+            alreadyPaid: Boolean(cancelResult.alreadyPaid),
+            expired: Boolean(cancelResult.expired),
+            midtransStatus: cancelResult.midtransStatus || null,
+          },
+          cancelResult.alreadyPaid ? 409 : 502,
+        );
+      }
     }
 
     const { data: cancelStatus, error: cancelError } = await supabaseUser.rpc(

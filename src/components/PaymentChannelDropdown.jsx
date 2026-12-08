@@ -296,9 +296,12 @@ export default function PaymentChannelDropdown({
   options,
   selectedId,
   onSelect,
+  disabled = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
+
+  const dropdownOpen = isOpen && !disabled;
 
   const selectedOption =
     options.find((item) => item.id === selectedId) || options[0];
@@ -337,11 +340,16 @@ export default function PaymentChannelDropdown({
     <div ref={containerRef} className="relative">
       <button
         type="button"
+        disabled={disabled}
         aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((prev) => !prev)}
-        className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3 text-left transition ${
-          isOpen
+        aria-expanded={dropdownOpen}
+        onClick={() => {
+          if (!disabled) {
+            setIsOpen((prev) => !prev);
+          }
+        }}
+        className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-65 ${
+          dropdownOpen
             ? "border-[#ff6b00] ring-4 ring-[#ff6b00]/10"
             : "border-[#dfe4ea] hover:border-[#ffc49e]"
         }`}
@@ -368,7 +376,7 @@ export default function PaymentChannelDropdown({
 
         <span
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fff5ed] text-[#f56600] transition-transform ${
-            isOpen ? "rotate-180" : ""
+            dropdownOpen ? "rotate-180" : ""
           }`}
         >
           <svg
@@ -386,7 +394,7 @@ export default function PaymentChannelDropdown({
         </span>
       </button>
 
-      {isOpen && (
+      {dropdownOpen && (
         <ul
           role="listbox"
           aria-label="Daftar pilihan pembayaran"

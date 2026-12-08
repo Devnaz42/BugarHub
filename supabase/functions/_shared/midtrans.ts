@@ -53,15 +53,99 @@ export async function midtransRequest(
   return { ok: response.ok, status: response.status, data };
 }
 
-export async function cancelMidtransTransaction(midtransOrderId: string) {
-  if (!midtransOrderId) return;
+export interface MidtransCancelResult {
+  ok: boolean;
+  alreadyPaid?: boolean;
+  expired?: boolean;
+  midtransStatus?: string | null;
+  statusCode?: string | null;
+  message: string;
+}
+
+export async function cancelMidtransTransaction(
+  midtransOrderId: string,
+): Promise<MidtransCancelResult> {
+  if (!midtransOrderId) {
+    return { ok: true, message: "Tidak ada transaksi Midtrans aktif." };
+  }
+
   try {
-    await midtransRequest(
+    const { data } = await midtransRequest(
       `/v2/${encodeURIComponent(midtransOrderId)}/cancel`,
       "POST",
     );
+
+    const cancelCode = String(data?.status_code || "");
+    const txStatus = String(data?.transaction_status || "");
+
+    if (cancelCode === "200" || txStatus === "cancel") {
+      return {
+        ok: true,
+        midtransStatus: txStatus || "cancel",
+        statusCode: cancelCode || "200",
+        message: "Transaksi Midtrans berhasil dibatalkan.",
+      };
+    }
+
+    const { ok: statusOk, data: statusData } = await midtransRequest(
+      `/v2/${encodeURIComponent(midtransOrderId)}/status`,
+      "GET",
+    );
+
+    const currentStatus = String(statusData?.transaction_status || "");
+    const fraudStatus = String(statusData?.fraud_status || "");
+
+    if (statusOk && currentStatus === "cancel") {
+      return {
+        ok: true,
+        midtransStatus: "cancel",
+        statusCode: String(statusData?.status_code || cancelCode || "200"),
+        message: "Transaksi Midtrans sudah dibatalkan.",
+      };
+    }
+
+    if (
+      statusOk &&
+      (currentStatus === "settlement" ||
+        (currentStatus === "capture" && fraudStatus === "accept"))
+    ) {
+      return {
+        ok: false,
+        alreadyPaid: true,
+        midtransStatus: currentStatus,
+        statusCode: String(statusData?.status_code || cancelCode),
+        message:
+          "Pembayaran sudah diterima oleh Midtrans sehingga pesanan tidak dapat dibatalkan.",
+      };
+    }
+
+    if (statusOk && currentStatus === "expire") {
+      return {
+        ok: false,
+        expired: true,
+        midtransStatus: "expire",
+        statusCode: String(statusData?.status_code || cancelCode),
+        message: "Transaksi Midtrans sudah kedaluwarsa.",
+      };
+    }
+
+    return {
+      ok: false,
+      midtransStatus: currentStatus || txStatus || null,
+      statusCode: cancelCode || null,
+      message:
+        typeof data?.status_message === "string"
+          ? data.status_message
+          : "Midtrans belum mengonfirmasi pembatalan transaksi.",
+    };
   } catch (error) {
-    console.warn("Gagal membatalkan transaksi lama di Midtrans:", error);
+    return {
+      ok: false,
+      message:
+        error instanceof Error
+          ? `Gagal menghubungi Midtrans untuk pembatalan: ${error.message}`
+          : "Gagal menghubungi Midtrans untuk pembatalan.",
+    };
   }
 }
 

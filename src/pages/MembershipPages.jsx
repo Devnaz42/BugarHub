@@ -760,7 +760,7 @@ export function MembershipPaymentPage() {
           <h2 className="mb-3 text-lg font-extrabold">Metode Pembayaran</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {[{ id: "QRIS", icon: "qr", label: "QRIS", description: "Pindai menggunakan aplikasi pembayaran" }, { id: "VA", icon: "bank", label: "Virtual Account & E-Wallet", description: "BCA, Mandiri, BRI, BNI, GoPay, ShopeePay, dll." }].map((item) => (
-              <button key={item.id} type="button" aria-pressed={method === item.id} onClick={() => updateMethod(item.id)} className={`flex items-center gap-3 rounded-xl border bg-white p-4 text-left transition ${method === item.id ? "border-2 border-[#ff6b00] bg-[#fff8f2]" : "border-[#e1e6eb] hover:border-[#ffc49e]"}`}>
+              <button key={item.id} type="button" disabled={isCreatingOrder} aria-pressed={method === item.id} onClick={() => updateMethod(item.id)} className={`flex items-center gap-3 rounded-xl border bg-white p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${method === item.id ? "border-2 border-[#ff6b00] bg-[#fff8f2]" : "border-[#e1e6eb] hover:border-[#ffc49e]"}`}>
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name={item.icon} /></span><span className="min-w-0 flex-1"><span className="block font-extrabold">{item.label}</span><span className="mt-1 block text-xs text-[#7b8593]">{item.description}</span></span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${method === item.id ? "border-[#ff6b00]" : "border-[#ccd3dc]"}`}>{method === item.id && <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b00]" />}</span>
               </button>
             ))}
@@ -852,6 +852,10 @@ export function MembershipQrisPage() {
         }
       } catch (err) {
         if (isMounted) {
+          if (err?.alreadyPaid) {
+            navigate("/membership/success", { replace: true });
+            return;
+          }
           setChargeError(
             err.message || "Gagal memuat kode QRIS dari Midtrans."
           );
@@ -868,7 +872,7 @@ export function MembershipQrisPage() {
     return () => {
       isMounted = false;
     };
-  }, [orderId, retryCount]);
+  }, [orderId, retryCount, navigate]);
 
   const handleOrderPaid = useCallback(() => {
     navigate("/membership/success", { replace: true });
@@ -937,8 +941,9 @@ export function MembershipQrisPage() {
                 <p className="mt-1">{chargeError}</p>
                 <button
                   type="button"
+                  disabled={isCharging}
                   onClick={() => setRetryCount((count) => count + 1)}
-                  className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-700"
+                  className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Coba Muat QRIS Lagi
                 </button>
@@ -1052,6 +1057,10 @@ export function MembershipVirtualAccountPage() {
         }
       } catch (err) {
         if (isMounted) {
+          if (err?.alreadyPaid) {
+            navigate("/membership/success", { replace: true });
+            return;
+          }
           setChargeData(null);
           setChargeError(
             err.message ||
@@ -1077,6 +1086,7 @@ export function MembershipVirtualAccountPage() {
     selectedChannel.coreApiSupported,
     selectedChannel.name,
     retryCount,
+    navigate,
   ]);
 
   const handleOrderPaid = useCallback(() => {
@@ -1141,7 +1151,9 @@ export function MembershipVirtualAccountPage() {
           <PaymentChannelDropdown
             options={paymentChannelOptions}
             selectedId={selectedChannel.id}
+            disabled={isCharging}
             onSelect={(channelId) => {
+              if (isCharging) return;
               setSelectedChannelId(channelId);
               setCopiedField("");
             }}
@@ -1166,8 +1178,9 @@ export function MembershipVirtualAccountPage() {
               {selectedChannel.coreApiSupported && (
                 <button
                   type="button"
+                  disabled={isCharging}
                   onClick={() => setRetryCount((count) => count + 1)}
-                  className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-700"
+                  className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Coba Buat Ulang
                 </button>

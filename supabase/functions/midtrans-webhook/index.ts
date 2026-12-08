@@ -57,8 +57,6 @@ Deno.serve(async (req) => {
         statusCodeType: typeof payload.status_code,
         receivedPrefix: signatureKey.slice(0, 12),
         expectedPrefix: expectedSignature.slice(0, 12),
-        serverKeyPrefix: serverKey.slice(0, 14),
-        serverKeyLength: serverKey.length,
       });
 
       const { ok: statusOk, data: statusData } = await midtransRequest(
