@@ -221,14 +221,8 @@ function JadwalKelasPage() {
   }, []);
 
   const dateOptions = useMemo(() => getDateOptions(classes), [classes]);
-
-  useEffect(() => {
-    if (!dateOptions.some((date) => date.value === selectedDate) && dateOptions[0]) {
-      setSelectedDate(dateOptions[0].value);
-    }
-  }, [dateOptions, selectedDate]);
-
   const activeDate = dateOptions.find((date) => date.value === selectedDate) || dateOptions[0];
+  const activeDateValue = activeDate?.value || selectedDate;
 
   const joinedClassIds = useMemo(() => new Set(
     classReservations
@@ -237,9 +231,9 @@ function JadwalKelasPage() {
   ), [classReservations]);
 
   const visibleClasses = useMemo(() => classes
-    .filter((item) => item.date === selectedDate && item.status === "published")
+    .filter((item) => item.date === activeDateValue && item.status === "published")
     .map((item) => mapPublishedClass(item, joinedClassIds))
-    .sort((a, b) => a.time.localeCompare(b.time)), [classes, selectedDate, joinedClassIds]);
+    .sort((a, b) => a.time.localeCompare(b.time)), [classes, activeDateValue, joinedClassIds]);
 
   function openReservation(classItem) {
     setSelectedClass(classItem);
@@ -324,7 +318,7 @@ function JadwalKelasPage() {
         <section className="mt-7" aria-label="Pilih tanggal kelas">
           <div className="flex flex-wrap gap-2.5 sm:gap-3">
             {dateOptions.map((date) => {
-              const isActive = date.value === selectedDate;
+              const isActive = date.value === activeDateValue;
               return (
                 <button
                   key={date.value}

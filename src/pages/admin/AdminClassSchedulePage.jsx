@@ -100,15 +100,6 @@ function getStatusStyle(item) {
   return "border-emerald-200 bg-[#e7f7ef] text-emerald-700";
 }
 
-function formatDate(value) {
-  if (!value) return "—";
-  return fromISODate(value).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
 function formatDateTime(value) {
   if (!value) return "—";
   return new Date(value).toLocaleString("id-ID", {
@@ -785,8 +776,6 @@ function AdminClassSchedulePage() {
       setShowModal(false);
       setSelectedClass(null);
       setReservations([]);
-    } catch (saveError) {
-      throw saveError;
     } finally {
       setSaving(false);
     }
@@ -810,8 +799,6 @@ function AdminClassSchedulePage() {
       setShowModal(false);
       setSelectedClass(null);
       setReservations([]);
-    } catch (statusError) {
-      throw statusError;
     } finally {
       setStatusLoading(false);
     }
