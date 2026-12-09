@@ -344,6 +344,8 @@ export async function createMembershipOrder({
     throw new Error("Supabase tidak mengembalikan ID pesanan.");
   }
 
+  window.dispatchEvent(new Event("bugarhub-membership-updated"));
+
   return {
     orderId: data,
     itemType,
@@ -352,6 +354,151 @@ export async function createMembershipOrder({
   };
 }
 
+/**
+ * Mengambil pesanan Membership / Token PT terbaru yang masih menunggu pembayaran.
+ */
+export async function fetchPendingMembershipOrder() {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return null;
+  }
+
+  const { data: order, error: orderError } = await supabase
+    .from("membership_orders")
+    .select(
+      "id, total, payment_method, payment_status, order_status, expires_at, created_at"
+    )
+    .eq("member_id", user.id)
+    .eq("payment_status", "pending")
+    .eq("order_status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (orderError || !order) {
+    return null;
+  }
+
+  const expiresAtMs = Date.parse(order.expires_at || "");
+  if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
+    return null;
+  }
+
+  let items = [];
+  try {
+    const { data: itemRows, error: itemsError } = await supabase
+      .from("membership_order_items")
+      .select(
+        "item_type, item_name, membership_plan_id, token_package_id, quantity, tokens_per_unit, bonus_tokens, line_total"
+      )
+      .eq("order_id", order.id);
+
+    if (!itemsError && Array.isArray(itemRows)) {
+      items = itemRows;
+    }
+  } catch {
+    items = [];
+  }
+
+  const membershipItem = items.find((item) => item.item_type === "membership");
+  const tokenItem = items.find((item) => item.item_type === "pt_tokens");
+
+  const itemLabels = [];
+  if (membershipItem?.item_name) {
+    itemLabels.push(membershipItem.item_name);
+    if (Number(membershipItem.bonus_tokens) > 0) {
+      itemLabels.push(`Bonus ${membershipItem.bonus_tokens} Token PT`);
+    }
+  }
+  if (tokenItem) {
+    const totalTokens =
+      (Number(tokenItem.tokens_per_unit) || 0) *
+      (Number(tokenItem.quantity) || 1);
+    itemLabels.push(
+      totalTokens > 0
+        ? `${totalTokens} Token PT`
+        : tokenItem.item_name || "Token PT"
+    );
+  }
+
+  const paymentMethod = order.payment_method === "qris" ? "QRIS" : "VA";
+
+  return {
+    id: order.id,
+    total: Number(order.total),
+    paymentMethod,
+    rawPaymentMethod: order.payment_method,
+    paymentRoute:
+      paymentMethod === "QRIS"
+        ? "/membership/payment/qris"
+        : "/membership/payment/va",
+    paymentStatus: order.payment_status,
+    orderStatus: order.order_status,
+    expiresAt: order.expires_at,
+    createdAt: order.created_at,
+    planId: membershipItem
+      ? getLegacyMembershipId(membershipItem.item_name)
+      : null,
+    tokenPackId:
+      tokenItem && Number(tokenItem.tokens_per_unit) > 0
+        ? `token-${Number(tokenItem.tokens_per_unit)}`
+        : null,
+    itemLabel:
+      itemLabels.join(" + ") || "Pembelian Membership / Token PT",
+  };
+}
+
+
+const ORDER_BASE_COLUMNS =
+  "id, total, payment_method, payment_status, order_status, expires_at, created_at";
+
+const ORDER_MIDTRANS_COLUMNS = `${ORDER_BASE_COLUMNS}, midtrans_order_id, midtrans_transaction_id, payment_channel, payment_qr_url, payment_qr_string, payment_va_number, payment_biller_code, payment_bill_key, payment_deeplink_url`;
+
+function mapOrderPaymentDetails(data) {
+  return {
+    id: data.id,
+    total: Number(data.total),
+    paymentMethod: data.payment_method,
+    paymentStatus: data.payment_status,
+    orderStatus: data.order_status,
+    expiresAt: data.expires_at,
+    createdAt: data.created_at,
+    midtransOrderId: data.midtrans_order_id || null,
+    transactionId: data.midtrans_transaction_id || null,
+    paymentChannel: data.payment_channel || null,
+    qrUrl: data.payment_qr_url || null,
+    qrString: data.payment_qr_string || null,
+    vaNumber: data.payment_va_number || null,
+    billerCode: data.payment_biller_code || null,
+    billKey: data.payment_bill_key || null,
+    deeplinkUrl: data.payment_deeplink_url || null,
+  };
+}
+
+async function parseEdgeFunctionError(error, fallbackMessage) {
+  if (error?.context && typeof error.context.json === "function") {
+    try {
+      const errorBody = await error.context.json();
+      if (errorBody?.error) {
+        return {
+          message: errorBody.error,
+          alreadyPaid: Boolean(errorBody.alreadyPaid),
+        };
+      }
+    } catch {
+      // Abaikan jika body bukan JSON.
+    }
+  }
+
+  return {
+    message: error?.message || fallbackMessage,
+    alreadyPaid: false,
+  };
+}
 
 /**
  * Mengambil status pesanan Member dari Supabase.
@@ -361,13 +508,21 @@ export async function fetchMembershipOrder(orderId) {
     throw new Error("ID pesanan tidak ditemukan.");
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("membership_orders")
-    .select(
-      "id, total, payment_method, payment_status, order_status, expires_at, created_at"
-    )
+    .select(ORDER_MIDTRANS_COLUMNS)
     .eq("id", orderId)
     .maybeSingle();
+
+  if (error && /column/i.test(error.message || "")) {
+    const fallbackResult = await supabase
+      .from("membership_orders")
+      .select(ORDER_BASE_COLUMNS)
+      .eq("id", orderId)
+      .maybeSingle();
+    data = fallbackResult.data;
+    error = fallbackResult.error;
+  }
 
   if (error) {
     throw new Error(
@@ -381,43 +536,127 @@ export async function fetchMembershipOrder(orderId) {
     );
   }
 
-  return {
-    id: data.id,
-    total: Number(data.total),
-    paymentMethod: data.payment_method,
-    paymentStatus: data.payment_status,
-    orderStatus: data.order_status,
-    expiresAt: data.expires_at,
-    createdAt: data.created_at,
-  };
+  return mapOrderPaymentDetails(data);
+}
+
+const inFlightChargeRequests = new Map();
+
+/**
+ * Membuat / mengambil instruksi pembayaran Midtrans Core API lewat Edge Function.
+ * Permintaan bersamaan untuk orderId + channel yang sama dideduplikasi untuk mencegah double-charge.
+ */
+export async function chargeMidtransOrder({
+  orderId,
+  channel,
+  callbackUrl,
+}) {
+  if (!orderId || !channel) {
+    throw new Error("Order ID dan metode pembayaran wajib dipilih.");
+  }
+
+  const dedupeKey = `${orderId}:${String(channel).toLowerCase()}`;
+  const existingRequest = inFlightChargeRequests.get(dedupeKey);
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const requestPromise = (async () => {
+    const { data, error } = await supabase.functions.invoke(
+      "charge-midtrans",
+      {
+        body: {
+          orderId,
+          channel,
+          ...(callbackUrl ? { callbackUrl } : {}),
+        },
+      }
+    );
+
+    if (error) {
+      const parsed = await parseEdgeFunctionError(
+        error,
+        "Gagal menghubungkan ke server pembayaran Midtrans."
+      );
+      const err = new Error(parsed.message);
+      err.alreadyPaid = parsed.alreadyPaid;
+      throw err;
+    }
+
+    if (data?.error) {
+      const err = new Error(data.error);
+      err.alreadyPaid = Boolean(data.alreadyPaid);
+      throw err;
+    }
+
+    return data;
+  })().finally(() => {
+    inFlightChargeRequests.delete(dedupeKey);
+  });
+
+  inFlightChargeRequests.set(dedupeKey, requestPromise);
+  return requestPromise;
 }
 
 /**
- * Membatalkan pesanan melalui RPC Supabase.
+ * Membatalkan pesanan melalui Edge Function cancel-midtrans.
+ * Status database hanya berubah ke cancelled setelah Midtrans mengonfirmasi pembatalan.
  */
 export async function cancelMembershipOrder(orderId) {
   if (!orderId) {
     throw new Error("ID pesanan tidak ditemukan.");
   }
 
-  const { data, error } = await supabase.rpc(
-    "cancel_membership_order",
+  const { data, error } = await supabase.functions.invoke(
+    "cancel-midtrans",
     {
-      p_order_id: orderId,
+      body: { orderId },
     }
   );
 
   if (error) {
+    const parsed = await parseEdgeFunctionError(
+      error,
+      "Gagal membatalkan transaksi di Midtrans."
+    );
+    const err = new Error(parsed.message);
+    err.alreadyPaid = parsed.alreadyPaid;
+    throw err;
+  }
+
+  if (data?.error) {
+    throw new Error(data.error);
+  }
+
+  if (!["cancelled", "expired"].includes(data?.status)) {
     throw new Error(
-      `Gagal membatalkan pesanan: ${error.message}`
+      "Pembatalan belum dikonfirmasi oleh Midtrans."
     );
   }
 
-  if (!["cancelled", "expired"].includes(data)) {
-    throw new Error(
-      "Supabase mengembalikan status pembatalan yang tidak dikenal."
-    );
+  window.dispatchEvent(new Event("bugarhub-membership-updated"));
+
+  return data.status;
+}
+
+/**
+ * Menyelaraskan status pembayaran terbaru langsung dari Midtrans Core API.
+ */
+export async function syncMidtransOrderStatus(orderId) {
+  if (!orderId) return null;
+
+  const { data, error } = await supabase.functions.invoke(
+    "charge-midtrans",
+    {
+      body: {
+        action: "sync",
+        orderId,
+      },
+    }
+  );
+
+  if (error) {
+    return null;
   }
 
-  return data;
+  return data || null;
 }

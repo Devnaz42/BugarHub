@@ -5,6 +5,7 @@ import MemberHeader from "../components/MemberHeader";
 import { readDemoMember } from "../utils/demoData";
 import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import { getActiveMembershipRecord, MEMBERSHIP_UPDATED_EVENT } from "../utils/membershipPurchaseData";
+import PendingPaymentNotice from "../components/PendingPaymentNotice";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {
@@ -81,6 +82,8 @@ function MemberDashboard() {
             <img src={heroImage} alt="" className="absolute bottom-0 right-[6%] h-[96%] max-w-full object-contain object-bottom drop-shadow-sm" />
           </div>
         </section>
+
+        <PendingPaymentNotice member={member} className="mt-6" />
 
         <div className="mb-5 mt-9 flex items-end justify-between gap-4 sm:mt-11">
           <div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   fetchMembershipOrder,
   cancelMembershipOrder,
+  syncMidtransOrderStatus,
 } from "../utils/membershipSupabaseData";
 
 function formatCountdown(milliseconds) {
@@ -22,9 +23,10 @@ function formatCountdown(milliseconds) {
 export default function MembershipOrderStatus({
   orderId,
   onOrderClosed,
+  onOrderPaid,
 }) {
   const [order, setOrder] = useState(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isCancelling, setIsCancelling] = useState(false);
   const [error, setError] = useState("");
@@ -41,11 +43,34 @@ export default function MembershipOrderStatus({
       }
 
       try {
-        const result = await fetchMembershipOrder(orderId);
+        let result = await fetchMembershipOrder(orderId);
+
+        if (
+          result.paymentStatus === "pending" &&
+          result.orderStatus === "pending" &&
+          result.midtransOrderId
+        ) {
+          const syncResult = await syncMidtransOrderStatus(orderId);
+          if (
+            syncResult?.paymentStatus &&
+            syncResult.paymentStatus !== result.paymentStatus
+          ) {
+            result = await fetchMembershipOrder(orderId);
+          }
+        }
 
         if (isMounted) {
           setOrder(result);
+          setNow(Date.now());
           setError("");
+
+          if (
+            result.paymentStatus === "paid" &&
+            result.orderStatus === "paid"
+          ) {
+            window.dispatchEvent(new Event("bugarhub-membership-updated"));
+            onOrderPaid?.(result);
+          }
         }
       } catch (err) {
         if (isMounted) {
@@ -70,7 +95,7 @@ export default function MembershipOrderStatus({
       isMounted = false;
       window.clearInterval(refreshInterval);
     };
-  }, [orderId]);
+  }, [orderId, onOrderPaid]);
 
   // Memperbarui countdown setiap detik.
   useEffect(() => {
@@ -85,9 +110,10 @@ export default function MembershipOrderStatus({
     ? Date.parse(order.expiresAt)
     : NaN;
 
-  const remainingTime = Number.isFinite(expirationTime)
-    ? Math.max(0, expirationTime - now)
-    : null;
+  const remainingTime =
+    now > 0 && Number.isFinite(expirationTime)
+      ? Math.max(0, expirationTime - now)
+      : null;
 
   const isPending =
     order?.paymentStatus === "pending" &&
