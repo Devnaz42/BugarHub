@@ -1,9 +1,11 @@
+
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
 import { readDemoMember, DEMO_MEMBER_SESSION_KEY } from "../utils/demoData";
 import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
+import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
 import { supabase } from "../lib/supabaseClient";
 import PendingPaymentNotice from "./PendingPaymentNotice";
 import { usePendingMembershipOrder } from "../hooks/usePendingMembershipOrder";
@@ -48,10 +50,26 @@ function getInitials(member) {
 }
 
 function MemberAvatar({ member, className = "h-9 w-9" }) {
-  if (member?.avatarDataUrl) {
-    return <img src={member.avatarDataUrl} alt={`Foto profil ${member.name}`} className={`${className} shrink-0 rounded-full border border-[#f0e7df] object-cover`} />;
+  const avatarSrc = member?.avatarUrl || member?.avatarDataUrl;
+
+  if (avatarSrc) {
+    return (
+      <img
+        src={avatarSrc}
+        alt={`Foto profil ${member.name}`}
+        className={`${className} shrink-0 rounded-full border border-[#f0e7df] object-cover`}
+      />
+    );
   }
-  return <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-[#fff0e5] text-xs font-extrabold text-[#f56600] sm:text-sm`} aria-label={`Avatar ${member?.name || "Member"}`}>{getInitials(member)}</span>;
+
+  return (
+    <span
+      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-[#fff0e5] text-xs font-extrabold text-[#f56600] sm:text-sm`}
+      aria-label={`Avatar ${member?.name || "Member"}`}
+    >
+      {getInitials(member)}
+    </span>
+  );
 }
 
 function menuItemClass(active = false) {
@@ -65,57 +83,165 @@ export default function MemberHeader() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileServicesOpen, setProfileServicesOpen] = useState(false);
   const [showContact, setShowContact] = useState(false);
+
   const profileMenuRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
   const { pendingOrder } = usePendingMembershipOrder();
-  const isServiceActive = serviceItems.some((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`));
 
+  const isServiceActive = serviceItems.some(
+    (item) =>
+      location.pathname === item.to ||
+      location.pathname.startsWith(`${item.to}/`)
+  );
+
+  // Mengambil dan menyinkronkan profil dari Supabase
   useEffect(() => {
     let isMounted = true;
 
-    const refreshMembershipStatus = async () => {
+    const applyCurrentMember = (nextMember) => {
+      const fallback = readDemoMember() || {};
+      const current = nextMember || fallback;
+
+      const name =
+        current.name ||
+        current.full_name ||
+        fallback.name ||
+        "Member";
+
+      setMember({
+        ...fallback,
+        ...current,
+        name,
+        email: current.email || fallback.email || "",
+        phone: current.phone || "",
+        avatarUrl: current.avatarUrl || current.avatar_url || "",
+        avatarDataUrl: current.avatarDataUrl || "",
+        initials: name
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((part) => part[0])
+          .join("")
+          .toUpperCase(),
+      });
+    };
+
+    // Ambil profil terbaru dari database
+    const refreshCurrentMember = async () => {
       try {
-        // Status Membership harus dibaca dari Supabase, bukan LocalStorage.
-        const memberData = await fetchMemberMembershipData();
-        if (isMounted) setMembershipStatus(memberData.membershipStatus);
+        const profile = await fetchCurrentMemberProfile();
+
+        if (isMounted) {
+          applyCurrentMember(profile);
+        }
       } catch (error) {
-        console.error("Gagal memuat status Membership pada header:", error);
-        if (isMounted) setMembershipStatus("unknown");
+        console.error(
+          "Gagal memuat profil Supabase pada header:",
+          error
+        );
+
+        if (isMounted) {
+          applyCurrentMember(readDemoMember());
+        }
       }
     };
 
-    const applyCurrentMember = (nextMember = readDemoMember()) => {
-      setMember(nextMember);
+    // Ambil status membership
+    const refreshMembershipStatus = async () => {
+      try {
+        const memberData = await fetchMemberMembershipData();
+
+        if (isMounted) {
+          setMembershipStatus(memberData.membershipStatus);
+        }
+      } catch (error) {
+        console.error(
+          "Gagal memuat status Membership pada header:",
+          error
+        );
+
+        if (isMounted) {
+          setMembershipStatus("unknown");
+        }
+      }
     };
-    const handleMemberUpdated = (event) => applyCurrentMember(event.detail || readDemoMember());
+
+    // Menerima perubahan profil dari halaman Edit Profile
+    const handleMemberUpdated = (event) => {
+      if (event.detail) {
+        applyCurrentMember(event.detail);
+      } else {
+        refreshCurrentMember();
+      }
+    };
+
     const handleStorage = () => {
       applyCurrentMember(readDemoMember());
+      refreshCurrentMember();
       refreshMembershipStatus();
     };
 
+    refreshCurrentMember();
     refreshMembershipStatus();
-    window.addEventListener("bugarhub-demo-member-updated", handleMemberUpdated);
+
+    window.addEventListener(
+      "bugarhub-demo-member-updated",
+      handleMemberUpdated
+    );
+
+    window.addEventListener(
+      "bugarhub-member-profile-updated",
+      handleMemberUpdated
+    );
+
     window.addEventListener("storage", handleStorage);
+
+    window.addEventListener("focus", refreshCurrentMember);
     window.addEventListener("focus", refreshMembershipStatus);
-    window.addEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshMembershipStatus);
+
+    window.addEventListener(
+      MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
+      refreshMembershipStatus
+    );
 
     return () => {
       isMounted = false;
-      window.removeEventListener("bugarhub-demo-member-updated", handleMemberUpdated);
+
+      window.removeEventListener(
+        "bugarhub-demo-member-updated",
+        handleMemberUpdated
+      );
+
+      window.removeEventListener(
+        "bugarhub-member-profile-updated",
+        handleMemberUpdated
+      );
+
       window.removeEventListener("storage", handleStorage);
+
+      window.removeEventListener("focus", refreshCurrentMember);
       window.removeEventListener("focus", refreshMembershipStatus);
-      window.removeEventListener(MEMBER_PT_ENTITLEMENT_UPDATED_EVENT, refreshMembershipStatus);
+
+      window.removeEventListener(
+        MEMBER_PT_ENTITLEMENT_UPDATED_EVENT,
+        refreshMembershipStatus
+      );
     };
   }, []);
 
+  // Menutup dropdown ketika klik di luar atau menekan Escape
   useEffect(() => {
     function handlePointerDown(event) {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(event.target)
+      ) {
         setProfileOpen(false);
         setProfileServicesOpen(false);
       }
     }
+
     function handleEscape(event) {
       if (event.key === "Escape") {
         setProfileOpen(false);
@@ -124,8 +250,10 @@ export default function MemberHeader() {
         setServicesOpen(false);
       }
     }
+
     document.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleEscape);
+
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("keydown", handleEscape);
@@ -137,25 +265,23 @@ export default function MemberHeader() {
     setProfileServicesOpen(false);
   }
 
+  async function handleLogout() {
+    try {
+      const { error } = await supabase.auth.signOut();
 
-async function handleLogout() {
-  try {
-    const { error } = await supabase.auth.signOut();
+      if (error) {
+        throw error;
+      }
 
-    if (error) {
-      throw error;
+      window.sessionStorage.removeItem(DEMO_MEMBER_SESSION_KEY);
+
+      closeProfileMenu();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      console.error("Member logout error:", error);
+      window.alert("Logout gagal. Silakan coba kembali.");
     }
-
-    window.sessionStorage.removeItem(DEMO_MEMBER_SESSION_KEY);
-
-    closeProfileMenu();
-    navigate("/login", { replace: true });
-  } catch (error) {
-    console.error("Member logout error:", error);
-    window.alert("Logout gagal. Silakan coba kembali.");
   }
-}
-
 
   return (
     <>
@@ -175,16 +301,27 @@ async function handleLogout() {
               className="relative shrink-0"
               onMouseEnter={() => setServicesOpen(true)}
               onMouseLeave={() => setServicesOpen(false)}
-              onKeyDown={(event) => { if (event.key === "Escape") setServicesOpen(false); }}
-              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setServicesOpen(false); }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setServicesOpen(false);
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setServicesOpen(false);
+                }
+              }}
             >
               <button
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={servicesOpen}
                 onClick={() => {
-                  const isDesktopPointer = typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-                  setServicesOpen((open) => (isDesktopPointer ? true : !open));
+                  const isDesktopPointer =
+                    typeof window !== "undefined" &&
+                    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+                  setServicesOpen((open) =>
+                    isDesktopPointer ? true : !open
+                  );
                 }}
                 onFocus={() => setServicesOpen(true)}
                 className={`shrink-0 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:px-5 ${isServiceActive || servicesOpen ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}
@@ -198,6 +335,7 @@ async function handleLogout() {
                 )}
                 <SmallIcon name="chevron" className={`h-4 w-4 transition-transform ${servicesOpen ? "rotate-180" : ""}`} />
               </button>
+
               {servicesOpen && (
                 <div role="menu" aria-label="Pilihan layanan" className="absolute left-0 top-full z-50 w-[300px] pt-2">
                   <div className="overflow-hidden rounded-2xl border border-[#e8e8e6] bg-white p-2 shadow-[0_16px_50px_rgba(24,28,32,0.16)]">
@@ -209,10 +347,28 @@ async function handleLogout() {
                     />
                     {serviceItems.map((item) => {
                       const active = location.pathname === item.to;
+
                       return (
-                        <NavLink key={item.to} to={item.to} role="menuitem" onClick={() => setServicesOpen(false)} className={`flex items-center gap-3 rounded-xl px-3 py-3 transition ${active ? "bg-[#fff0e5]" : "hover:bg-[#faf7f4]"}`}>
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><SmallIcon name={item.icon} className="h-5 w-5" /></span>
-                          <span className="min-w-0 flex-1"><span className={`block text-sm font-extrabold ${active ? "text-[#f56600]" : "text-[#202326]"}`}>{item.label}</span><span className="mt-0.5 block text-xs text-[#7a8085]">{item.description}</span></span>
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          role="menuitem"
+                          onClick={() => setServicesOpen(false)}
+                          className={`flex items-center gap-3 rounded-xl px-3 py-3 transition ${active ? "bg-[#fff0e5]" : "hover:bg-[#faf7f4]"}`}
+                        >
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]">
+                            <SmallIcon name={item.icon} className="h-5 w-5" />
+                          </span>
+
+                          <span className="min-w-0 flex-1">
+                            <span className={`block text-sm font-extrabold ${active ? "text-[#f56600]" : "text-[#202326]"}`}>
+                              {item.label}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-[#7a8085]">
+                              {item.description}
+                            </span>
+                          </span>
+
                           <SmallIcon name="arrow" className="h-4 w-4 shrink-0 text-[#a0a5a8]" />
                         </NavLink>
                       );
@@ -233,7 +389,10 @@ async function handleLogout() {
               aria-haspopup="menu"
               aria-expanded={profileOpen}
               aria-label="Buka menu profil member"
-              onClick={() => { setProfileOpen((open) => !open); setProfileServicesOpen(false); }}
+              onClick={() => {
+                setProfileOpen((open) => !open);
+                setProfileServicesOpen(false);
+              }}
               className={`flex max-w-[230px] items-center gap-2 rounded-full border bg-white py-1.5 pl-1.5 pr-2.5 shadow-sm transition hover:border-[#ffc49e] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:gap-3 sm:py-2 sm:pl-2 sm:pr-3.5 ${profileOpen ? "border-[#ffc49e] ring-2 ring-[#ff6b00]/10" : "border-[#e6e7e8]"}`}
             >
               <MemberAvatar member={member} className="h-8 w-8 sm:h-9 sm:w-9" />
@@ -246,15 +405,22 @@ async function handleLogout() {
                 <div className="p-4 sm:p-5">
                   <div className="flex items-start gap-3">
                     <MemberAvatar member={member} className="h-14 w-14 sm:h-16 sm:w-16" />
+
                     <div className="min-w-0 flex-1 pt-0.5">
                       <p className="truncate text-base font-extrabold text-[#202326]">{member.name}</p>
                       <p className="mt-1 break-all text-xs leading-5 text-[#7a8085] sm:text-sm">{member.email || "Email belum diatur"}</p>
+
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <span className="rounded-full bg-[#fff0e5] px-2.5 py-1 text-[11px] font-bold text-[#f56600]">Member</span>
+
                         <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${membershipStatus === "active" ? "bg-emerald-50 text-emerald-700" : membershipStatus === "inactive" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                           {membershipStatus === "active" ? "Membership Aktif" : membershipStatus === "inactive" ? "Membership Nonaktif" : membershipStatus === "loading" ? "Memuat Membership..." : "Status Membership Tidak Tersedia"}
                         </span>
-                        <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#f56600] transition hover:underline"><SmallIcon name="edit" className="h-3.5 w-3.5" />Edit Profile</Link>
+
+                        <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#f56600] transition hover:underline">
+                          <SmallIcon name="edit" className="h-3.5 w-3.5" />
+                          Edit Profile
+                        </Link>
                       </div>
                     </div>
                   </div>
@@ -264,16 +430,33 @@ async function handleLogout() {
 
                 <div className="p-2.5 sm:p-3">
                   <Link to="/dashboard" role="menuitem" onClick={closeProfileMenu} className={menuItemClass(location.pathname === "/dashboard")}>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]"><SmallIcon name="dashboard" /></span>
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Dashboard</span><span className="mt-0.5 block text-xs text-[#7a8085]">Ringkasan aktivitasmu</span></span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]">
+                      <SmallIcon name="dashboard" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold">Dashboard</span>
+                      <span className="mt-0.5 block text-xs text-[#7a8085]">Ringkasan aktivitasmu</span>
+                    </span>
                   </Link>
 
                   <div className="mt-1">
-                    <button type="button" role="menuitem" aria-expanded={profileServicesOpen} onClick={() => setProfileServicesOpen((open) => !open)} className={menuItemClass(profileServicesOpen || isServiceActive)}>
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]"><SmallIcon name="grid" /></span>
-                      <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Layanan</span><span className="mt-0.5 block text-xs text-[#7a8085]">Book PT, jadwal kelas, dan latihan</span></span>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-expanded={profileServicesOpen}
+                      onClick={() => setProfileServicesOpen((open) => !open)}
+                      className={menuItemClass(profileServicesOpen || isServiceActive)}
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]">
+                        <SmallIcon name="grid" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold">Layanan</span>
+                        <span className="mt-0.5 block text-xs text-[#7a8085]">Book PT, jadwal kelas, dan latihan</span>
+                      </span>
                       <SmallIcon name="chevron" className={`h-4 w-4 shrink-0 transition-transform ${profileServicesOpen ? "rotate-90" : "-rotate-90"}`} />
                     </button>
+
                     {profileServicesOpen && (
                       <div className="ml-[52px] mt-1 space-y-1 border-l border-[#e8e8e8] pl-2">
                         <PendingPaymentNotice
@@ -283,34 +466,74 @@ async function handleLogout() {
                           onNavigate={closeProfileMenu}
                         />
                         {serviceItems.map((item) => (
-                          <Link key={item.to} to={item.to} role="menuitem" onClick={closeProfileMenu} className={`block rounded-lg px-3 py-2 text-sm transition ${location.pathname === item.to ? "bg-[#fff0e5] font-bold text-[#f56600]" : "text-[#50575d] hover:bg-[#faf7f4] hover:text-[#f56600]"}`}>{item.label}</Link>
+                          <Link
+                            key={item.to}
+                            to={item.to}
+                            role="menuitem"
+                            onClick={closeProfileMenu}
+                            className={`block rounded-lg px-3 py-2 text-sm transition ${location.pathname === item.to ? "bg-[#fff0e5] font-bold text-[#f56600]" : "text-[#50575d] hover:bg-[#faf7f4] hover:text-[#f56600]"}`}
+                          >
+                            {item.label}
+                          </Link>
                         ))}
                       </div>
                     )}
                   </div>
 
                   <Link to="/membership" role="menuitem" onClick={closeProfileMenu} className={`${menuItemClass(location.pathname.startsWith("/membership"))} mt-1`}>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]"><SmallIcon name="membership" /></span>
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Membership</span><span className="mt-0.5 block text-xs text-[#7a8085]">Paket membership dan Token PT</span></span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]">
+                      <SmallIcon name="membership" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold">Membership</span>
+                      <span className="mt-0.5 block text-xs text-[#7a8085]">Paket membership dan Token PT</span>
+                    </span>
                     <SmallIcon name="arrow" className="h-4 w-4 shrink-0 text-[#9ba1a6]" />
                   </Link>
 
-                  <button type="button" role="menuitem" onClick={() => { closeProfileMenu(); setShowContact(true); }} className={`${menuItemClass(false)} mt-1`}>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]"><SmallIcon name="contact" /></span>
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Contact</span><span className="mt-0.5 block text-xs text-[#7a8085]">Lokasi & WhatsApp Admin</span></span>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeProfileMenu();
+                      setShowContact(true);
+                    }}
+                    className={`${menuItemClass(false)} mt-1`}
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]">
+                      <SmallIcon name="contact" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold">Contact</span>
+                      <span className="mt-0.5 block text-xs text-[#7a8085]">Lokasi & WhatsApp Admin</span>
+                    </span>
                     <SmallIcon name="arrow" className="h-4 w-4 shrink-0 text-[#9ba1a6]" />
                   </button>
                 </div>
 
                 <div className="mx-4 border-t border-[#eceeef] sm:mx-5" />
+
                 <div className="p-2.5 sm:p-3">
                   <Link to="/settings" role="menuitem" onClick={closeProfileMenu} className={menuItemClass(location.pathname === "/settings")}>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]"><SmallIcon name="settings" /></span>
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Settings</span><span className="mt-0.5 block text-xs text-[#7a8085]">Preferensi dan pengaturan akun</span></span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]">
+                      <SmallIcon name="settings" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold">Settings</span>
+                      <span className="mt-0.5 block text-xs text-[#7a8085]">Preferensi dan pengaturan akun</span>
+                    </span>
                     <SmallIcon name="arrow" className="h-4 w-4 shrink-0 text-[#9ba1a6]" />
                   </Link>
-                  <button type="button" role="menuitem" onClick={handleLogout} className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[#d92d20] transition hover:bg-[#fff0f0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff0f0]"><SmallIcon name="logout" /></span>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleLogout}
+                    className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[#d92d20] transition hover:bg-[#fff0f0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff0f0]">
+                      <SmallIcon name="logout" />
+                    </span>
                     <span className="text-sm font-bold">Log out</span>
                   </button>
                 </div>
@@ -321,26 +544,71 @@ async function handleLogout() {
       </header>
 
       {showContact && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#171a1c]/55 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowContact(false); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="member-contact-title" className="w-full max-w-md rounded-[24px] border border-white/70 bg-white p-5 shadow-2xl sm:p-6">
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-[#171a1c]/55 p-4 backdrop-blur-sm"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowContact(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="member-contact-title"
+            className="w-full max-w-md rounded-[24px] border border-white/70 bg-white p-5 shadow-2xl sm:p-6"
+          >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><SmallIcon name="contact" className="h-5 w-5" /></span>
-                <div><p className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#f56600]">BugarHub</p><h2 id="member-contact-title" className="mt-0.5 text-xl font-black text-[#202326]">Contact Admin</h2></div>
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]">
+                  <SmallIcon name="contact" className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#f56600]">BugarHub</p>
+                  <h2 id="member-contact-title" className="mt-0.5 text-xl font-black text-[#202326]">Contact Admin</h2>
+                </div>
               </div>
-              <button type="button" aria-label="Tutup kontak" onClick={() => setShowContact(false)} className="flex h-9 w-9 items-center justify-center rounded-full text-[#777f85] transition hover:bg-[#f3f4f4]"><SmallIcon name="close" /></button>
+
+              <button
+                type="button"
+                aria-label="Tutup kontak"
+                onClick={() => setShowContact(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#777f85] transition hover:bg-[#f3f4f4]"
+              >
+                <SmallIcon name="close" />
+              </button>
             </div>
+
             <div className="mt-5 space-y-3">
               <div className="flex items-start gap-3 rounded-xl border border-[#eceeef] p-3.5">
                 <SmallIcon name="pin" className="mt-0.5 h-5 w-5 shrink-0 text-[#f56600]" />
-                <div><p className="text-sm font-bold text-[#202326]">Lokasi Gym</p><p className="mt-1 text-sm text-[#697077]">BugarHub Senayan <span className="text-xs text-[#92989d]">(lokasi pada data demo)</span></p></div>
+                <div>
+                  <p className="text-sm font-bold text-[#202326]">Lokasi Gym</p>
+                  <p className="mt-1 text-sm text-[#697077]">
+                    BugarHub Senayan <span className="text-xs text-[#92989d]">(lokasi pada data demo)</span>
+                  </p>
+                </div>
               </div>
+
               <div className="flex items-start gap-3 rounded-xl border border-[#eceeef] p-3.5">
                 <SmallIcon name="contact" className="mt-0.5 h-5 w-5 shrink-0 text-[#f56600]" />
-                <div><p className="text-sm font-bold text-[#202326]">WhatsApp Admin</p><p className="mt-1 text-sm leading-5 text-[#697077]">Nomor WhatsApp resmi belum dikonfigurasi. Kita tambahkan setelah kontak BugarHub dikonfirmasi.</p></div>
+                <div>
+                  <p className="text-sm font-bold text-[#202326]">WhatsApp Admin</p>
+                  <p className="mt-1 text-sm leading-5 text-[#697077]">
+                    Nomor WhatsApp resmi belum dikonfigurasi. Kita tambahkan setelah kontak BugarHub dikonfirmasi.
+                  </p>
+                </div>
               </div>
             </div>
-            <button type="button" onClick={() => setShowContact(false)} className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#ff6b00] px-4 text-sm font-extrabold text-white transition hover:bg-[#ec6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25">Tutup</button>
+
+            <button
+              type="button"
+              onClick={() => setShowContact(false)}
+              className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#ff6b00] px-4 text-sm font-extrabold text-white transition hover:bg-[#ec6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25"
+            >
+              Tutup
+            </button>
           </section>
         </div>
       )}
