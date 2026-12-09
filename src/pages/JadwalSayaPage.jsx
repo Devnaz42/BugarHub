@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
-import { getDemoMemberKey, readDemoMember } from "../utils/demoData";
 import {
-  CLASS_RESERVATIONS_UPDATED_EVENT,
-  getClassReservations,
-  saveClassReservations,
-} from "../utils/classReservationData";
+  cancelClassReservation,
+  fetchMemberClassReservations,
+  fetchPublishedClasses,
+} from "../utils/classSupabaseData";
 import {
   fetchMemberPTBookings,
   requestSupabasePTBookingCancellation,
@@ -31,10 +30,56 @@ function formatLongDate(value) {
   return new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(date);
 }
 
+function getLocalDateISO(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getDurationLabel(startTime, endTime) {
+  if (!startTime || !endTime) return "Durasi belum tersedia";
+  const [startHour, startMinute] = startTime.split(":").map(Number);
+  const [endHour, endMinute] = endTime.split(":").map(Number);
+  const minutes = (endHour * 60 + endMinute) - (startHour * 60 + startMinute);
+  return minutes > 0 ? `${minutes} menit` : "Durasi belum tersedia";
+}
+
+function mapClassReservations(reservations, classes) {
+  const classMap = new Map((classes || []).map((item) => [String(item.id), item]));
+
+  return (reservations || []).map((reservation) => {
+    const classItem = classMap.get(String(reservation.class_id));
+
+    return {
+      id: reservation.id,
+      classId: reservation.class_id,
+      status: reservation.status,
+      joinedAt: reservation.joined_at,
+      cancelledAt: reservation.cancelled_at,
+      className: classItem?.title || "Kelas tidak tersedia",
+      dateISO: classItem?.date || "",
+      dateLabel: formatLongDate(classItem?.date),
+      time: classItem?.startTime || "--:--",
+      duration: getDurationLabel(classItem?.startTime, classItem?.endTime),
+      studio: classItem?.room || "Gym BugarHub",
+      floor: classItem?.trainerName ? `Coach ${classItem.trainerName}` : "Trainer BugarHub",
+      trainerName: classItem?.trainerName || "",
+      capacity: classItem?.capacity ?? null,
+      enrolledCount: classItem?.enrolledCount ?? null,
+      classStatus: classItem?.status || null,
+      hasClassDetails: Boolean(classItem),
+    };
+  }).sort((a, b) => `${a.dateISO} ${a.time}`.localeCompare(`${b.dateISO} ${b.time}`));
+}
+
 export default function JadwalSayaPage() {
-  const [member] = useState(readDemoMember);
-  const memberKey = getDemoMemberKey(member);
-  const [allReservations, setAllReservations] = useState(getClassReservations);
+  const [classReservations, setClassReservations] = useState([]);
+  const [classLoading, setClassLoading] = useState(true);
+  const [classError, setClassError] = useState("");
+  const [classNotice, setClassNotice] = useState("");
+  const [cancellingReservationId, setCancellingReservationId] = useState("");
+
   const [ptBookings, setPTBookings] = useState([]);
   const [ptEntitlement, setPTEntitlement] = useState({ ptCredits: 0 });
   const [ptLoading, setPTLoading] = useState(true);
@@ -44,65 +89,82 @@ export default function JadwalSayaPage() {
   const [cancellationReason, setCancellationReason] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
 
+  const activeClassReservations = useMemo(
+    () => classReservations.filter((item) => item.status === "joined"),
+    [classReservations]
+  );
+
+  const refreshClassData = useCallback(async () => {
+    setClassLoading(true);
+    try {
+      const [reservations, publishedClasses] = await Promise.all([
+        fetchMemberClassReservations(),
+        fetchPublishedClasses(),
+      ]);
+      setClassReservations(mapClassReservations(reservations, publishedClasses));
+      setClassError("");
+    } catch (error) {
+      setClassError(error.message || "Gagal mengambil reservasi kelas dari Supabase.");
+    } finally {
+      setClassLoading(false);
+    }
+  }, []);
+
+  const refreshPTData = useCallback(async () => {
+    setPTLoading(true);
+    try {
+      const [bookings, membershipData] = await Promise.all([
+        fetchMemberPTBookings(),
+        fetchMemberMembershipData(),
+      ]);
+      setPTBookings(bookings);
+      setPTEntitlement({ ptCredits: membershipData.ptCredits });
+      setPTError("");
+    } catch (error) {
+      setPTError(error.message || "Gagal mengambil data Jadwal PT dari Supabase.");
+    } finally {
+      setPTLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    let isMounted = true;
-    let latestRequest = 0;
-
-    const refreshPTData = async () => {
-      const requestId = ++latestRequest;
-
-      try {
-        const [bookings, membershipData] = await Promise.all([
-          fetchMemberPTBookings(),
-          fetchMemberMembershipData(),
-        ]);
-
-        if (!isMounted || requestId !== latestRequest) return;
-
-        setPTBookings(bookings);
-        setPTEntitlement({ ptCredits: membershipData.ptCredits });
-        setPTError("");
-      } catch (error) {
-        if (!isMounted || requestId !== latestRequest) return;
-        setPTError(error.message || "Gagal mengambil data Jadwal PT dari Supabase.");
-      } finally {
-        if (isMounted && requestId === latestRequest) setPTLoading(false);
-      }
-    };
-
-    const refreshClassReservations = () => {
-      setAllReservations(getClassReservations());
-    };
+    void Promise.resolve().then(() => {
+      void refreshClassData();
+      void refreshPTData();
+    });
 
     const handleFocus = () => {
+      void refreshClassData();
       void refreshPTData();
     };
 
-    void refreshPTData();
-
     window.addEventListener("focus", handleFocus);
-    window.addEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClassReservations);
-    window.addEventListener("storage", refreshClassReservations);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [refreshClassData, refreshPTData]);
 
-    return () => {
-      isMounted = false;
-      latestRequest += 1;
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClassReservations);
-      window.removeEventListener("storage", refreshClassReservations);
-    };
-  }, []);
-  const reservations = useMemo(
-    () => allReservations
-      .filter((item) => item.memberKey === memberKey)
-      .sort((a, b) => `${a.dateISO} ${a.time}`.localeCompare(`${b.dateISO} ${b.time}`)),
-    [allReservations, memberKey]
-  );
+  async function cancelReservation(reservation) {
+    if (!reservation?.id || reservation.status !== "joined") return;
 
-  function cancelReservation(reservationId) {
-    const updated = allReservations.filter((item) => item.id !== reservationId);
-    const saved = saveClassReservations(updated);
-    if (saved) setAllReservations(updated);
+    const today = getLocalDateISO();
+    if (reservation.dateISO && reservation.dateISO < today) {
+      setClassNotice("Kelas yang sudah lewat tidak dapat dibatalkan dari halaman ini.");
+      return;
+    }
+
+    const confirmed = window.confirm(`Batalkan reservasi ${reservation.className}?`);
+    if (!confirmed) return;
+
+    setCancellingReservationId(reservation.id);
+    setClassNotice("");
+    try {
+      await cancelClassReservation(reservation.id);
+      await refreshClassData();
+      setClassNotice("Reservasi kelas berhasil dibatalkan. Kuota kelas telah diperbarui.");
+    } catch (error) {
+      setClassNotice(error.message || "Reservasi kelas gagal dibatalkan.");
+    } finally {
+      setCancellingReservationId("");
+    }
   }
 
   function openPTCancellation(booking) {
@@ -122,7 +184,6 @@ export default function JadwalSayaPage() {
     }
 
     setIsCancelling(true);
-
     try {
       await requestSupabasePTBookingCancellation({
         bookingId: booking.id,
@@ -180,55 +241,108 @@ export default function JadwalSayaPage() {
         </section>
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f2dece] bg-[#fff6ef] px-4 py-3 text-sm text-[#87593b] sm:px-5">
-          <span className="font-bold">{reservations.length} reservasi kelas · {ptLoading ? "Memuat booking PT..." : `${ptBookings.length} booking PT`} · {ptEntitlement.ptCredits} sesi PT tersisa</span>
-          <span className="text-xs sm:text-sm">Booking PT tersimpan di Supabase. Pembatalan booking PT oleh Member memerlukan persetujuan Admin.</span>
+          <span className="font-bold">{classLoading ? "Memuat reservasi kelas..." : `${activeClassReservations.length} reservasi kelas`} · {ptLoading ? "Memuat booking PT..." : `${ptBookings.length} booking PT`} · {ptEntitlement.ptCredits} sesi PT tersisa</span>
+          <span className="text-xs sm:text-sm">Data kelas dan Booking PT tersimpan di Supabase.</span>
         </div>
 
         <section className="mt-6 rounded-[24px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] sm:p-6" aria-label="Booking Personal Trainer">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f56600]">Latihan personal</p><h2 className="mt-1 text-xl font-black sm:text-2xl">Booking PT Saya</h2><p className="mt-1 text-sm leading-6 text-[#737a80]">Booking langsung dikonfirmasi selama slot tersedia. Pembatalan Member memerlukan persetujuan Admin.</p></div><Link to="/book-pt" className="inline-flex w-fit items-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#eb6100]">Cari PT <Icon name="arrow" className="h-4 w-4" /></Link></div>
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f56600]">Latihan personal</p>
+              <h2 className="mt-1 text-xl font-black sm:text-2xl">Booking PT Saya</h2>
+              <p className="mt-1 text-sm leading-6 text-[#737a80]">Booking langsung dikonfirmasi selama slot tersedia. Pembatalan Member memerlukan persetujuan Admin.</p>
+            </div>
+            <Link to="/book-pt" className="inline-flex w-fit items-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#eb6100]">Cari PT <Icon name="arrow" className="h-4 w-4" /></Link>
+          </div>
           {ptNotice && <div role="status" aria-live="polite" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-[#ffd0ae] bg-[#fff5ed] px-4 py-3 text-sm leading-6 text-[#9d4300]"><span>{ptNotice}</span><button type="button" onClick={() => setPTNotice("")} aria-label="Tutup pemberitahuan" className="font-bold">×</button></div>}
           {ptError && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"><span>{ptError}</span><button type="button" onClick={() => window.location.reload()} className="font-bold underline">Muat ulang</button></div>}
-          {ptLoading ? <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat booking PT dari database...</p></div> : ptError && ptBookings.length === 0 ? <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Data booking PT belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi lalu muat ulang halaman.</p></div> : ptBookings.length === 0 ? <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="dumbbell" /></div><p className="mt-3 text-sm font-bold text-[#34383b]">Belum ada booking PT</p><p className="mt-1 text-xs text-[#737a80]">Booking yang berhasil dibuat akan langsung muncul di sini.</p></div> : <div className="mt-4 space-y-3">{ptBookings.map((booking) => {
-            const statusClass = booking.status === "confirmed" ? "bg-emerald-50 text-emerald-700" : booking.status === "requested" ? "bg-blue-50 text-blue-700" : booking.status === "cancellation_requested" ? "bg-amber-50 text-amber-700" : booking.status === "completed" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600";
-            return <article key={booking.id} className="grid gap-3 rounded-xl border border-[#e7e9eb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[#263346]">{booking.type}</h3>{booking.status !== "confirmed" && <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>{statusLabels[booking.status] || booking.status}</span>}</div><p className="mt-1 text-xs text-[#8a97aa]">{booking.id} · {booking.trainerName || "PT/Coach"}</p><p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{formatLongDate(booking.date)}</p><p className="mt-1 flex items-center gap-2 text-sm text-[#737a80]"><Icon name="clock" className="h-4 w-4" />{booking.startTime}–{booking.endTime}</p><p className="mt-1 text-xs text-[#737a80]">Lokasi: {booking.room || "Area Gym BugarHub"}</p>{booking.cancellationReason && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">Alasan pembatalan: {booking.cancellationReason}</p>}{booking.ptCreditRefunded && <p className="mt-2 text-xs font-bold text-emerald-700">Sesi PT telah dikembalikan ke saldo.</p>}</div><div className="flex flex-col items-start gap-2 sm:items-end">{booking.status === "confirmed" && <button type="button" onClick={() => openPTCancellation(booking)} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2 text-xs font-bold text-[#697077] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Icon name="close" className="h-4 w-4" />Ajukan pembatalan</button>}{booking.status === "cancellation_requested" && <span className="text-xs font-semibold text-amber-700">Menunggu persetujuan Admin</span>}{booking.status === "declined" && <span className="text-xs font-semibold text-slate-600">Permintaan booking ditolak</span>}</div></article>;
-          })}</div>}
+          {ptLoading ? (
+            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat booking PT dari database...</p></div>
+          ) : ptError && ptBookings.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Data booking PT belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi lalu muat ulang halaman.</p></div>
+          ) : ptBookings.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="dumbbell" /></div><p className="mt-3 text-sm font-bold text-[#34383b]">Belum ada booking PT</p><p className="mt-1 text-xs text-[#737a80]">Booking yang berhasil dibuat akan langsung muncul di sini.</p></div>
+          ) : (
+            <div className="mt-4 space-y-3">{ptBookings.map((booking) => {
+              const statusClass = booking.status === "confirmed" ? "bg-emerald-50 text-emerald-700" : booking.status === "requested" ? "bg-blue-50 text-blue-700" : booking.status === "cancellation_requested" ? "bg-amber-50 text-amber-700" : booking.status === "completed" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600";
+              return <article key={booking.id} className="grid gap-3 rounded-xl border border-[#e7e9eb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[#263346]">{booking.type}</h3>{booking.status !== "confirmed" && <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>{statusLabels[booking.status] || booking.status}</span>}</div>
+                  <p className="mt-1 text-xs text-[#8a97aa]">{booking.id} · {booking.trainerName || "PT/Coach"}</p>
+                  <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{formatLongDate(booking.date)}</p>
+                  <p className="mt-1 flex items-center gap-2 text-sm text-[#737a80]"><Icon name="clock" className="h-4 w-4" />{booking.startTime}–{booking.endTime}</p>
+                  <p className="mt-1 text-xs text-[#737a80]">Lokasi: {booking.room || "Area Gym BugarHub"}</p>
+                  {booking.cancellationReason && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">Alasan pembatalan: {booking.cancellationReason}</p>}
+                  {booking.ptCreditRefunded && <p className="mt-2 text-xs font-bold text-emerald-700">Sesi PT telah dikembalikan ke saldo.</p>}
+                </div>
+                <div className="flex flex-col items-start gap-2 sm:items-end">
+                  {booking.status === "confirmed" && <button type="button" onClick={() => openPTCancellation(booking)} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2 text-xs font-bold text-[#697077] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Icon name="close" className="h-4 w-4" />Ajukan pembatalan</button>}
+                  {booking.status === "cancellation_requested" && <span className="text-xs font-semibold text-amber-700">Menunggu persetujuan Admin</span>}
+                  {booking.status === "declined" && <span className="text-xs font-semibold text-slate-600">Permintaan booking ditolak</span>}
+                </div>
+              </article>;
+            })}</div>
+          )}
         </section>
 
-        {reservations.length === 0 ? (
-          <section className="mt-5 rounded-[28px] border border-dashed border-[#dedfdf] bg-white px-6 py-12 text-center sm:px-10 sm:py-16">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#f56600]"><Icon name="calendar" className="h-8 w-8" /></div>
-            <h2 className="mt-5 text-xl font-black sm:text-2xl">Belum ada kelas yang dipesan</h2>
-            <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#737a80] sm:text-base">Kunjungi Jadwal Kelas untuk bergabung pada kelas yang masih memiliki tempat.</p>
-            <Link to="/jadwal" className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Lihat Jadwal Kelas <Icon name="arrow" className="h-4 w-4" /></Link>
-          </section>
-        ) : (
-          <section className="mt-5 space-y-4" aria-label="Kelas yang telah dipesan">
-            {reservations.map((reservation) => (
-              <article key={reservation.id} className="grid gap-4 rounded-[24px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6">
+        <section className="mt-5 rounded-[24px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] sm:p-6" aria-label="Kelas yang telah dipesan">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f56600]">Kelas grup</p>
+              <h2 className="mt-1 text-xl font-black sm:text-2xl">Reservasi Kelas Saya</h2>
+              <p className="mt-1 text-sm leading-6 text-[#737a80]">Riwayat kelas yang kamu pesan melalui jadwal kelas BugarHub.</p>
+            </div>
+            <Link to="/jadwal" className="inline-flex w-fit items-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2.5 text-sm font-bold text-[#697077] transition hover:border-[#ffbd94] hover:bg-[#fff8f3] hover:text-[#c95700]">Cari kelas <Icon name="arrow" className="h-4 w-4" /></Link>
+          </div>
+
+          {classNotice && <div role="status" aria-live="polite" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-[#bfe8d4] bg-[#effbf5] px-4 py-3 text-sm leading-6 text-[#16764d]"><span>{classNotice}</span><button type="button" onClick={() => setClassNotice("")} aria-label="Tutup pemberitahuan" className="font-bold">×</button></div>}
+          {classError && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"><span>{classError}</span><button type="button" onClick={() => void refreshClassData()} className="font-bold underline">Coba lagi</button></div>}
+
+          {classLoading ? (
+            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat reservasi kelas dari Supabase...</p></div>
+          ) : classError && classReservations.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Reservasi kelas belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi Supabase, lalu coba lagi.</p></div>
+          ) : classReservations.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="calendar" /></div>
+              <p className="mt-3 text-sm font-bold text-[#34383b]">Belum ada kelas yang dipesan</p>
+              <p className="mt-1 text-xs text-[#737a80]">Reservasi kelas yang berhasil dibuat akan muncul di sini.</p>
+              <Link to="/jadwal" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#ff6b00] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Lihat Jadwal Kelas <Icon name="arrow" className="h-4 w-4" /></Link>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">{classReservations.map((reservation) => {
+              const isJoined = reservation.status === "joined";
+              const canCancel = isJoined && reservation.hasClassDetails && reservation.dateISO >= getLocalDateISO() && !["cancelled", "completed"].includes(reservation.classStatus);
+              const statusStyle = isJoined ? "bg-[#e8f7f0] text-[#168557]" : "bg-slate-100 text-slate-600";
+              return <article key={reservation.id} className="grid gap-4 rounded-xl border border-[#e7e9eb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div className="flex items-start gap-4">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600] sm:h-14 sm:w-14"><Icon name="dumbbell" className="h-6 w-6 sm:h-7 sm:w-7" /></div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-black sm:text-xl">{reservation.className}</h2>
-                      <span className="rounded-full bg-[#e8f7f0] px-3 py-1 text-xs font-extrabold text-[#168557]">Dipesan</span>
+                      <h3 className="text-lg font-black sm:text-xl">{reservation.className}</h3>
+                      <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${statusStyle}`}>{isJoined ? "Dipesan" : "Dibatalkan"}</span>
                     </div>
-                    <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{reservation.dateLabel || formatLongDate(reservation.dateISO)}</p>
+                    <p className="mt-1 text-xs text-[#8a97aa]">{reservation.trainerName || (reservation.hasClassDetails ? "Trainer BugarHub" : "Detail kelas tidak tersedia")}</p>
+                    <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{reservation.dateLabel}</p>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-[#737a80]">
                       <span className="inline-flex items-center gap-1.5"><Icon name="clock" className="h-4 w-4" />{reservation.time} · {reservation.duration}</span>
-                      <span className="inline-flex items-center gap-1.5"><Icon name="pin" className="h-4 w-4" />{reservation.studio} · {reservation.floor}</span>
+                      <span className="inline-flex items-center gap-1.5"><Icon name="pin" className="h-4 w-4" />{reservation.studio}</span>
                     </div>
+                    {!reservation.hasClassDetails && <p className="mt-2 text-xs leading-5 text-amber-700">Detail kelas tidak dapat ditampilkan. Kelas mungkin sudah dibatalkan atau tidak lagi dipublikasikan.</p>}
                   </div>
                 </div>
-                <button type="button" onClick={() => cancelReservation(reservation.id)} className="inline-flex w-fit items-center justify-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2.5 text-sm font-bold text-[#697077] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-100">
-                  <Icon name="close" className="h-4 w-4" /> Batalkan reservasi
-                </button>
-              </article>
-            ))}
-          </section>
-        )}
+                <div className="flex flex-col items-start gap-2 sm:items-end">
+                  {canCancel && <button type="button" onClick={() => void cancelReservation(reservation)} disabled={cancellingReservationId === reservation.id} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2.5 text-sm font-bold text-[#697077] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-wait disabled:opacity-60"><Icon name="close" className="h-4 w-4" />{cancellingReservationId === reservation.id ? "Membatalkan..." : "Batalkan reservasi"}</button>}
+                  {isJoined && !canCancel && <span className="text-xs font-semibold text-[#697077]">Reservasi aktif</span>}
+                </div>
+              </article>;
+            })}</div>
+          )}
+        </section>
 
-        <p className="mt-6 text-xs leading-5 text-[#969da2]">Booking PT tersimpan di Supabase. Reservasi kelas masih tersimpan secara lokal di browser.</p>
+        <p className="mt-6 text-xs leading-5 text-[#969da2]">Reservasi kelas, Booking PT, dan saldo PT Credits tersinkron dengan Supabase.</p>
       </div>
+
       {cancellationTarget && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172033]/45 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setCancellationTarget(null); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="member-cancel-title" className="w-full max-w-lg rounded-2xl border border-[#e5e8eb] bg-white p-5 shadow-2xl sm:p-6">
