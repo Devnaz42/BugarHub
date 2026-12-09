@@ -7,11 +7,14 @@ import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
 import { supabase } from "../lib/supabaseClient";
+import PendingPaymentNotice from "./PendingPaymentNotice";
+import { usePendingMembershipOrder } from "../hooks/usePendingMembershipOrder";
 
 const serviceItems = [
   { label: "Book PT", description: "Pilih personal trainer", to: "/book-pt", icon: "pt" },
   { label: "Jadwal Kelas", description: "Cari kelas dan reservasi", to: "/jadwal", icon: "calendar" },
   { label: "Latihan", description: "Program dan panduan latihan", to: "/latihan", icon: "activity" },
+  { label: "Membership & Token PT", description: "Paket membership & pembayaran", to: "/membership", icon: "membership" },
 ];
 
 function SmallIcon({ name, className = "h-5 w-5" }) {
@@ -84,6 +87,7 @@ export default function MemberHeader() {
   const profileMenuRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const { pendingOrder } = usePendingMembershipOrder();
 
   const isServiceActive = serviceItems.some(
     (item) =>
@@ -323,12 +327,24 @@ export default function MemberHeader() {
                 className={`shrink-0 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:px-5 ${isServiceActive || servicesOpen ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}
               >
                 Layanan
+                {pendingOrder && (
+                  <span
+                    aria-label="Ada pembayaran tertunda"
+                    className="h-2 w-2 rounded-full bg-[#ff6b00]"
+                  />
+                )}
                 <SmallIcon name="chevron" className={`h-4 w-4 transition-transform ${servicesOpen ? "rotate-180" : ""}`} />
               </button>
 
               {servicesOpen && (
-                <div role="menu" aria-label="Pilihan layanan" className="absolute left-0 top-full z-50 w-[280px] pt-2">
+                <div role="menu" aria-label="Pilihan layanan" className="absolute left-0 top-full z-50 w-[300px] pt-2">
                   <div className="overflow-hidden rounded-2xl border border-[#e8e8e6] bg-white p-2 shadow-[0_16px_50px_rgba(24,28,32,0.16)]">
+                    <PendingPaymentNotice
+                      member={member}
+                      variant="compact"
+                      className="mb-2"
+                      onNavigate={() => setServicesOpen(false)}
+                    />
                     {serviceItems.map((item) => {
                       const active = location.pathname === item.to;
 
@@ -443,6 +459,12 @@ export default function MemberHeader() {
 
                     {profileServicesOpen && (
                       <div className="ml-[52px] mt-1 space-y-1 border-l border-[#e8e8e8] pl-2">
+                        <PendingPaymentNotice
+                          member={member}
+                          variant="compact"
+                          className="mb-1.5"
+                          onNavigate={closeProfileMenu}
+                        />
                         {serviceItems.map((item) => (
                           <Link
                             key={item.to}

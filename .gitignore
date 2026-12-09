@@ -38,3 +38,6 @@ Thumbs.db
 
 # Exact duplicate of hero.png; the app imports hero.png instead
 src/assets/hero.jpg
+
+# Supabase CLI local link state
+supabase/.temp/

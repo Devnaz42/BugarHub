@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
-import { getDemoMemberKey, readDemoMember } from "../utils/demoData";
-import { readTrainerClasses, TRAINER_CLASSES_STORAGE_KEY, TRAINER_CLASSES_UPDATED_EVENT } from "../utils/trainerClassSchedule";
-import { CLASS_RESERVATIONS_UPDATED_EVENT, createClassReservation, getClassCapacitySnapshot, getClassReservations } from "../utils/classReservationData";
+import { supabase } from "../lib/supabaseClient";
+import {
+  bookClass,
+  fetchMemberClassReservations,
+  fetchPublishedClasses,
+} from "../utils/classSupabaseData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {
@@ -41,22 +44,22 @@ function getLocalDateISO(date) {
   return `${year}-${month}-${day}`;
 }
 
-function getDateOptions(trainerClasses = []) {
+function getDateOptions(classes = []) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayISO = getLocalDateISO(today);
   const dateValues = new Set();
 
-  // Keep the original quick-pick dates, then include any upcoming class date
-  // published by PT/Coach so members can navigate to it.
+  // Tetap sediakan pilihan Hari Ini dan tiga hari berikutnya.
   Array.from({ length: 4 }, (_, index) => {
     const date = new Date(today);
     date.setDate(today.getDate() + index);
     dateValues.add(getLocalDateISO(date));
   });
 
-  trainerClasses.forEach((item) => {
-    if (item?.date && item.date >= todayISO && item.status !== "cancelled" && item.status !== "Dibatalkan") {
+  // Tambahkan tanggal lain yang memiliki kelas published dari Supabase.
+  classes.forEach((item) => {
+    if (item?.date && item.date >= todayISO && item.status === "published") {
       dateValues.add(item.date);
     }
   });
@@ -77,45 +80,6 @@ function getDateOptions(trainerClasses = []) {
   });
 }
 
-const DEFAULT_CLASSES = [
-  {
-    id: "morning-yoga",
-    name: "Morning Yoga",
-    time: "07:00",
-    duration: "60 min",
-    studio: "Studio Lotus",
-    floor: "Lantai 2",
-    status: "Tersedia",
-    statusType: "available",
-    icon: "sun",
-    description: "Awali hari dengan gerakan dan pernapasan yang lebih mindful.",
-  },
-  {
-    id: "hiit-cardio",
-    name: "HIIT Cardio",
-    time: "17:30",
-    duration: "45 min",
-    studio: "Studio Energy",
-    floor: "Lantai 1",
-    status: "Hampir penuh",
-    statusType: "limited",
-    icon: "activity",
-    description: "Latihan interval intensitas tinggi untuk meningkatkan stamina.",
-  },
-  {
-    id: "core-pilates",
-    name: "Core Pilates",
-    time: "19:00",
-    duration: "50 min",
-    studio: "Studio Balance",
-    floor: "Lantai 2",
-    status: "Tersedia",
-    statusType: "available",
-    icon: "heart",
-    description: "Latihan kontrol, postur, dan kekuatan otot inti.",
-  },
-];
-
 function getDurationLabel(startTime, endTime) {
   if (!startTime || !endTime) return "60 min";
   const [startHour, startMinute] = startTime.split(":").map(Number);
@@ -124,14 +88,34 @@ function getDurationLabel(startTime, endTime) {
   return minutes > 0 ? `${minutes} min` : "60 min";
 }
 
-function mapTrainerClass(classItem, reservations = []) {
-  const snapshot = getClassCapacitySnapshot(classItem, reservations);
+function getClassIcon(category = "") {
+  if (/yoga|stretch/i.test(category)) return "sun";
+  if (/pilates|balance|flexibility|mobility/i.test(category)) return "heart";
+  return "activity";
+}
+
+function getScheduleStatus(classItem, alreadyJoined) {
+  if (alreadyJoined) {
+    return { label: "Sudah terdaftar", type: "joined" };
+  }
+
   const capacity = Number(classItem.capacity || 0);
-  const students = snapshot.accepted;
-  const remaining = snapshot.remaining;
-  const statusType = snapshot.isFull ? "full" : remaining !== null && remaining <= 2 ? "limited" : "available";
-  const category = String(classItem.category || "Fitness");
-  const icon = /yoga/i.test(category) ? "sun" : /pilates|balance|flexibility/i.test(category) ? "heart" : "activity";
+  const enrolled = Number(classItem.enrolledCount ?? classItem.students ?? 0);
+  const remaining = Math.max(0, capacity - enrolled);
+
+  if (remaining <= 0) return { label: "Penuh", type: "full" };
+  if (remaining <= 2) return { label: "Hampir penuh", type: "limited" };
+  return { label: "Tersedia", type: "available" };
+}
+
+function mapPublishedClass(classItem, joinedClassIds) {
+  const category = String(classItem.category || classItem.classType || "Fitness");
+  const capacity = Number(classItem.capacity || 0);
+  const enrolled = Number(classItem.enrolledCount ?? classItem.students ?? 0);
+  const remaining = Math.max(0, capacity - enrolled);
+  const alreadyJoined = joinedClassIds.has(String(classItem.id));
+  const status = getScheduleStatus(classItem, alreadyJoined);
+
   return {
     id: String(classItem.id),
     name: classItem.title || category,
@@ -140,51 +124,103 @@ function mapTrainerClass(classItem, reservations = []) {
     endTime: classItem.endTime || "10:00",
     duration: getDurationLabel(classItem.startTime, classItem.endTime),
     studio: classItem.room || "Gym BugarHub",
-    floor: classItem.trainerName ? `Coach ${classItem.trainerName}` : "Jadwal PT/Coach",
-    status: statusType === "full" ? "Penuh" : statusType === "limited" ? "Hampir penuh" : "Tersedia",
-    statusType,
-    icon,
-    description: classItem.description || `Kelas ${category} bersama PT/Coach BugarHub.`,
+    floor: classItem.trainerName ? `Coach ${classItem.trainerName}` : "PT/Coach BugarHub",
+    trainerName: classItem.trainerName || "PT/Coach BugarHub",
+    status: status.label,
+    statusType: status.type,
+    icon: getClassIcon(category),
+    description: classItem.description || `Kelas ${category} bersama ${classItem.trainerName || "Trainer BugarHub"}.`,
     dateISO: classItem.date,
     capacity,
-    students,
-    pendingReservations: snapshot.requested,
+    students: enrolled,
     reservableSeats: remaining,
-    trainerId: classItem.trainerId || "trainer-001",
-    trainerName: classItem.trainerName || "PT/Coach BugarHub",
-    isTrainerPublished: true,
+    alreadyJoined,
   };
 }
 
+async function loadMemberClassSchedule() {
+  const today = getLocalDateISO(new Date());
+  const [classes, reservations] = await Promise.all([
+    fetchPublishedClasses({ fromDate: today }),
+    fetchMemberClassReservations(),
+  ]);
+
+  return { classes, reservations };
+}
+
+function getFriendlyBookingError(error) {
+  const message = String(error?.message || "");
+  const normalized = message.toLowerCase();
+
+  if (normalized.includes("membership") || normalized.includes("keanggotaan")) {
+    return "Membership aktif diperlukan untuk bergabung dengan kelas ini. Periksa status membership akunmu.";
+  }
+  if (normalized.includes("duplicate") || normalized.includes("unique") || normalized.includes("already registered")) {
+    return "Kamu sudah terdaftar pada kelas ini.";
+  }
+  if (normalized.includes("full") || normalized.includes("capacity") || normalized.includes("kuota")) {
+    return "Maaf, kuota kelas sudah penuh. Silakan pilih kelas atau tanggal lain.";
+  }
+  if (normalized.includes("published") || normalized.includes("not available")) {
+    return "Kelas ini sudah tidak tersedia untuk reservasi.";
+  }
+
+  return message || "Reservasi belum berhasil. Silakan coba lagi.";
+}
+
 function JadwalKelasPage() {
-  const [member] = useState(readDemoMember);
   const navigate = useNavigate();
-  const memberKey = getDemoMemberKey(member);
-  const [trainerClasses, setTrainerClasses] = useState(readTrainerClasses);
-  const [classReservations, setClassReservations] = useState(getClassReservations);
-  const dateOptions = useMemo(() => getDateOptions(trainerClasses), [trainerClasses]);
+  const [classes, setClasses] = useState([]);
+  const [classReservations, setClassReservations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [selectedDate, setSelectedDate] = useState(() => getLocalDateISO(new Date()));
   const [selectedClass, setSelectedClass] = useState(null);
   const [reservationMessage, setReservationMessage] = useState("");
   const [reservationSaved, setReservationSaved] = useState(false);
+  const [bookingLoading, setBookingLoading] = useState(false);
 
   useEffect(() => {
-    const refreshClasses = (event) => {
-      if (event?.key && event.key !== TRAINER_CLASSES_STORAGE_KEY) return;
-      setTrainerClasses(readTrainerClasses());
+    let isMounted = true;
+
+    const refreshData = async (showLoading = false) => {
+      if (showLoading) setLoading(true);
+      try {
+        const result = await loadMemberClassSchedule();
+        if (!isMounted) return;
+        setClasses(result.classes);
+        setClassReservations(result.reservations);
+        setLoadError("");
+      } catch (error) {
+        if (!isMounted) return;
+        setLoadError(error.message || "Gagal mengambil jadwal kelas dari Supabase.");
+      } finally {
+        if (isMounted && showLoading) setLoading(false);
+      }
     };
-    const refreshReservations = () => setClassReservations(getClassReservations());
-    window.addEventListener(TRAINER_CLASSES_UPDATED_EVENT, refreshClasses);
-    window.addEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshReservations);
-    window.addEventListener("storage", refreshClasses);
-    window.addEventListener("storage", refreshReservations);
+
+    void Promise.resolve().then(() => refreshData(true));
+
+    const refreshOnFocus = () => {
+      void refreshData(false);
+    };
+
+    window.addEventListener("focus", refreshOnFocus);
+
+    const channel = supabase
+      .channel("member-class-schedule-realtime")
+      .on("postgres_changes", { event: "*", schema: "public", table: "classes" }, refreshOnFocus)
+      .on("postgres_changes", { event: "*", schema: "public", table: "class_reservations" }, refreshOnFocus)
+      .subscribe();
+
     return () => {
-      window.removeEventListener(TRAINER_CLASSES_UPDATED_EVENT, refreshClasses);
-      window.removeEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshReservations);
-      window.removeEventListener("storage", refreshClasses);
-      window.removeEventListener("storage", refreshReservations);
+      isMounted = false;
+      window.removeEventListener("focus", refreshOnFocus);
+      void supabase.removeChannel(channel);
     };
   }, []);
+
+  const dateOptions = useMemo(() => getDateOptions(classes), [classes]);
 
   useEffect(() => {
     if (!dateOptions.some((date) => date.value === selectedDate) && dateOptions[0]) {
@@ -193,10 +229,17 @@ function JadwalKelasPage() {
   }, [dateOptions, selectedDate]);
 
   const activeDate = dateOptions.find((date) => date.value === selectedDate) || dateOptions[0];
-  const memberTrainerClasses = useMemo(() => trainerClasses
-    .filter((item) => item?.date && item.date === selectedDate && item.status !== "cancelled" && item.status !== "Dibatalkan")
-    .map((item) => mapTrainerClass(item, classReservations)), [trainerClasses, selectedDate, classReservations]);
-  const visibleClasses = useMemo(() => [...DEFAULT_CLASSES, ...memberTrainerClasses], [memberTrainerClasses]);
+
+  const joinedClassIds = useMemo(() => new Set(
+    classReservations
+      .filter((reservation) => reservation.status === "joined")
+      .map((reservation) => String(reservation.class_id)),
+  ), [classReservations]);
+
+  const visibleClasses = useMemo(() => classes
+    .filter((item) => item.date === selectedDate && item.status === "published")
+    .map((item) => mapPublishedClass(item, joinedClassIds))
+    .sort((a, b) => a.time.localeCompare(b.time)), [classes, selectedDate, joinedClassIds]);
 
   function openReservation(classItem) {
     setSelectedClass(classItem);
@@ -205,53 +248,50 @@ function JadwalKelasPage() {
   }
 
   function closeReservation() {
+    if (bookingLoading) return;
     setSelectedClass(null);
     setReservationMessage("");
     setReservationSaved(false);
   }
 
-  function handleReservation() {
-    if (!selectedClass) return;
+  async function handleReservation() {
+    if (!selectedClass || bookingLoading || selectedClass.alreadyJoined) return;
 
-    const reservationDateISO = selectedClass.dateISO || activeDate.value;
-    const dateForReservation = dateOptions.find((date) => date.value === reservationDateISO);
-    const reservationDateLabel = dateForReservation?.longLabel || new Intl.DateTimeFormat("id-ID", {
-      weekday: "long", day: "numeric", month: "long", year: "numeric",
-    }).format(new Date(`${reservationDateISO}T12:00:00`));
+    setBookingLoading(true);
+    setReservationMessage("");
 
-    const classSource = trainerClasses.find((item) => String(item.id) === String(selectedClass.id));
-    if (selectedClass.isTrainerPublished && classSource) {
-      const snapshot = getClassCapacitySnapshot(classSource, classReservations);
-      if (snapshot.isFull) {
-        setReservationSaved(false);
-        setReservationMessage("Maaf, kuota kelas sudah penuh. Pilih kelas atau tanggal lain.");
-        return;
-      }
-    }
+    try {
+      await bookClass(selectedClass.id);
+      setReservationSaved(true);
 
-    const result = createClassReservation({
-      member,
-      memberKey,
-      classItem: selectedClass,
-      dateLabel: reservationDateLabel,
-    });
+      const reservationDateLabel = activeDate?.longLabel || new Intl.DateTimeFormat("id-ID", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(new Date(`${selectedClass.dateISO}T12:00:00`));
 
-    if (!result.ok) {
+      setReservationMessage(`Kamu berhasil bergabung dengan ${selectedClass.name} pada ${reservationDateLabel}. Reservasimu sudah tercatat.`);
+
+      const updatedData = await loadMemberClassSchedule();
+      setClasses(updatedData.classes);
+      setClassReservations(updatedData.reservations);
+      setSelectedClass((current) => current ? { ...current, alreadyJoined: true, status: "Sudah terdaftar", statusType: "joined" } : current);
+    } catch (error) {
       setReservationSaved(false);
-      if (result.reason === "duplicate") {
-        setReservationMessage("Kamu sudah terdaftar pada kelas ini di tanggal tersebut.");
-      } else if (result.reason === "full") {
-        setReservationMessage("Maaf, kuota kelas sudah penuh. Pilih kelas atau tanggal lain.");
-      } else {
-        setReservationMessage("Reservasi tidak dapat disimpan. Periksa penyimpanan browser, lalu coba lagi.");
-      }
-      setClassReservations(getClassReservations());
-      return;
-    }
+      setReservationMessage(getFriendlyBookingError(error));
 
-    setClassReservations(getClassReservations());
-    setReservationSaved(true);
-    setReservationMessage(`Kamu berhasil bergabung dengan ${selectedClass.name} pada ${reservationDateLabel}. Tempat langsung tercatat selama kuota tersedia.`);
+      // Ambil ulang data agar kapasitas dan status reservasi tetap terkini.
+      try {
+        const updatedData = await loadMemberClassSchedule();
+        setClasses(updatedData.classes);
+        setClassReservations(updatedData.reservations);
+      } catch {
+        // Pesan error utama tetap ditampilkan kepada Member.
+      }
+    } finally {
+      setBookingLoading(false);
+    }
   }
 
   return (
@@ -273,10 +313,12 @@ function JadwalKelasPage() {
               Temukan kelas favoritmu dan amankan tempat sebelum kuota penuh.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 self-start rounded-full border border-[#f2d9c7] bg-[#fff5ed] px-4 py-2.5 text-sm font-semibold text-[#b94e00] md:self-auto">
-            <Icon name="calendar" className="h-4 w-4" />
-            {activeDate.longLabel}
-          </div>
+          {activeDate && (
+            <div className="flex shrink-0 items-center gap-2 self-start rounded-full border border-[#f2d9c7] bg-[#fff5ed] px-4 py-2.5 text-sm font-semibold text-[#b94e00] md:self-auto">
+              <Icon name="calendar" className="h-4 w-4" />
+              {activeDate.longLabel}
+            </div>
+          )}
         </section>
 
         <section className="mt-7" aria-label="Pilih tanggal kelas">
@@ -303,38 +345,63 @@ function JadwalKelasPage() {
         </section>
 
         <section className="mt-6 space-y-4 sm:mt-7 sm:space-y-5" aria-label="Daftar kelas">
-          {visibleClasses.map((classItem) => (
-            <article key={classItem.id} className="grid gap-5 rounded-[26px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] transition hover:border-[#ffd0b1] sm:p-6 lg:grid-cols-[145px_minmax(0,1fr)_auto] lg:items-center lg:gap-7 lg:p-7">
-              <div className="flex items-center gap-4 border-b border-[#e7e8e8] pb-4 lg:flex-col lg:justify-center lg:gap-1 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-7">
-                <div className="text-3xl font-black tracking-tight text-[#202326] sm:text-4xl">{classItem.time}</div>
-                <div className="text-sm font-medium text-[#7b8287] sm:text-base">{classItem.duration}</div>
-              </div>
-
-              <div className="flex min-w-0 items-start gap-4 sm:gap-5">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00] sm:h-16 sm:w-16">
-                  <Icon name={classItem.icon} className="h-7 w-7 sm:h-8 sm:w-8" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{classItem.name}</h2>
-                  <p className="mt-1 text-sm text-[#737a80] sm:text-base">{classItem.studio}{classItem.floor ? <><span className="mx-1">·</span>{classItem.floor}</> : null}</p>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-[#737a80]">{classItem.description}</p>
-                  <p className={`mt-3 inline-flex items-center gap-2 text-sm font-semibold sm:text-base ${classItem.statusType === "full" ? "text-[#c43c3c]" : classItem.statusType === "limited" ? "text-[#d58a00]" : "text-[#15966a]"}`}>
-                    <span className={`h-2.5 w-2.5 rounded-full ${classItem.statusType === "full" ? "bg-[#dc4545]" : classItem.statusType === "limited" ? "bg-[#e5a000]" : "bg-[#19a875]"}`} />
-                    {classItem.status}{classItem.isTrainerPublished && classItem.capacity > 0 ? ` · ${classItem.reservableSeats} tempat tersedia` : ""}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => openReservation(classItem)}
-                disabled={classItem.statusType === "full"}
-                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-[#ff6b00] px-6 py-3 text-sm font-extrabold text-white shadow-md shadow-[#ff6b00]/15 transition hover:-translate-y-0.5 hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 active:translate-y-0 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none disabled:hover:translate-y-0 sm:text-base lg:min-w-[165px] lg:justify-between"
-              >
-                {classItem.statusType === "full" ? "Kelas Penuh" : "Reservasi"} {classItem.statusType === "full" ? null : <Icon name="arrow" className="h-5 w-5" />}
+          {loading ? (
+            <div className="rounded-[26px] border border-[#e4e5e5] bg-white px-5 py-12 text-center text-sm font-semibold text-[#737a80]">
+              Memuat jadwal kelas dari Supabase...
+            </div>
+          ) : loadError ? (
+            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm leading-6 text-red-700">
+              <p className="font-bold">Jadwal kelas gagal dimuat.</p>
+              <p className="mt-1">{loadError}</p>
+              <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-full border border-red-300 px-4 py-2 font-bold transition hover:bg-red-100">
+                Muat ulang halaman
               </button>
-            </article>
-          ))}
+            </div>
+          ) : visibleClasses.length === 0 ? (
+            <div className="rounded-[26px] border border-dashed border-[#dfe2e2] bg-white px-5 py-12 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00]">
+                <Icon name="calendar" className="h-7 w-7" />
+              </div>
+              <h2 className="mt-4 text-lg font-extrabold text-[#30363a]">Belum ada kelas tersedia</h2>
+              <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#737a80]">
+                Belum ada kelas yang dipublikasikan pada tanggal ini. Coba pilih tanggal lain untuk melihat jadwal berikutnya.
+              </p>
+            </div>
+          ) : (
+            visibleClasses.map((classItem) => (
+              <article key={classItem.id} className="grid gap-5 rounded-[26px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] transition hover:border-[#ffd0b1] sm:p-6 lg:grid-cols-[145px_minmax(0,1fr)_auto] lg:items-center lg:gap-7 lg:p-7">
+                <div className="flex items-center gap-4 border-b border-[#e7e8e8] pb-4 lg:flex-col lg:justify-center lg:gap-1 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-7">
+                  <div className="text-3xl font-black tracking-tight text-[#202326] sm:text-4xl">{classItem.time}</div>
+                  <div className="text-sm font-medium text-[#7b8287] sm:text-base">{classItem.duration}</div>
+                </div>
+
+                <div className="flex min-w-0 items-start gap-4 sm:gap-5">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00] sm:h-16 sm:w-16">
+                    <Icon name={classItem.icon} className="h-7 w-7 sm:h-8 sm:w-8" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{classItem.name}</h2>
+                    <p className="mt-1 text-sm text-[#737a80] sm:text-base">{classItem.studio}<span className="mx-1">·</span>{classItem.floor}</p>
+                    <p className="mt-2 max-w-2xl text-sm leading-6 text-[#737a80]">{classItem.description}</p>
+                    <p className={`mt-3 inline-flex items-center gap-2 text-sm font-semibold sm:text-base ${classItem.statusType === "full" ? "text-[#c43c3c]" : classItem.statusType === "limited" ? "text-[#d58a00]" : classItem.statusType === "joined" ? "text-[#3975b8]" : "text-[#15966a]"}`}>
+                      <span className={`h-2.5 w-2.5 rounded-full ${classItem.statusType === "full" ? "bg-[#dc4545]" : classItem.statusType === "limited" ? "bg-[#e5a000]" : classItem.statusType === "joined" ? "bg-[#3975b8]" : "bg-[#19a875]"}`} />
+                      {classItem.status}{classItem.statusType !== "joined" ? ` · ${classItem.reservableSeats} tempat tersedia` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openReservation(classItem)}
+                  disabled={classItem.statusType === "full" || classItem.statusType === "joined"}
+                  className="inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-[#ff6b00] px-6 py-3 text-sm font-extrabold text-white shadow-md shadow-[#ff6b00]/15 transition hover:-translate-y-0.5 hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 active:translate-y-0 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none disabled:hover:translate-y-0 sm:text-base lg:min-w-[165px] lg:justify-between"
+                >
+                  {classItem.statusType === "full" ? "Kelas Penuh" : classItem.statusType === "joined" ? "Sudah Terdaftar" : "Reservasi"}
+                  {classItem.statusType === "full" || classItem.statusType === "joined" ? null : <Icon name="arrow" className="h-5 w-5" />}
+                </button>
+              </article>
+            ))
+          )}
         </section>
 
         <aside className="mt-6 flex items-start gap-3 rounded-2xl bg-[#f4f5f4] px-4 py-4 text-sm leading-6 text-[#737a80] sm:items-center sm:px-5 sm:text-base">
@@ -375,7 +442,7 @@ function JadwalKelasPage() {
                 <h2 id="reservation-title" className="mt-1 text-2xl font-black sm:text-3xl">{selectedClass.name}</h2>
                 <p className="mt-2 text-sm leading-6 text-[#737a80]">Pastikan jadwal sesuai. Jika kuota masih tersedia, kamu langsung terdaftar di kelas.</p>
               </div>
-              <button type="button" onClick={closeReservation} aria-label="Tutup dialog" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#e6e7e8] text-[#555d63] hover:bg-[#f6f7f8]"><Icon name="close" /></button>
+              <button type="button" onClick={closeReservation} disabled={bookingLoading} aria-label="Tutup dialog" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#e6e7e8] text-[#555d63] hover:bg-[#f6f7f8] disabled:cursor-not-allowed disabled:opacity-50"><Icon name="close" /></button>
             </div>
 
             <div className="mt-5 rounded-2xl bg-[#fff5ed] p-4">
@@ -386,16 +453,19 @@ function JadwalKelasPage() {
                   <p className="mt-1 text-sm text-[#737a80]">{selectedClass.studio} · {selectedClass.floor}</p>
                 </div>
               </div>
-              <div className="mt-4 border-t border-[#f1d9c7] pt-3 text-sm text-[#737a80]">Tanggal pilihan: <span className="font-bold text-[#202326]">{activeDate.longLabel}</span></div>
+              <div className="mt-4 border-t border-[#f1d9c7] pt-3 text-sm text-[#737a80]">Tanggal pilihan: <span className="font-bold text-[#202326]">{activeDate?.longLabel || selectedClass.dateISO}</span></div>
+              <div className="mt-2 text-sm text-[#737a80]">Sisa kapasitas: <span className="font-bold text-[#202326]">{selectedClass.reservableSeats} dari {selectedClass.capacity} tempat</span></div>
             </div>
 
             {reservationMessage && <div role="status" className={`mt-4 rounded-xl border p-3.5 text-sm leading-6 ${reservationSaved ? "border-[#bfe8d4] bg-[#effbf5] text-[#16764d]" : "border-[#ffd0ae] bg-[#fff5ed] text-[#9d4300]"}`}>{reservationMessage}</div>}
             <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button type="button" onClick={closeReservation} className="rounded-full border border-[#e1e3e4] px-5 py-3 text-sm font-bold text-[#444b50] transition hover:bg-[#f7f7f5]">Tutup</button>
+              <button type="button" onClick={closeReservation} disabled={bookingLoading} className="rounded-full border border-[#e1e3e4] px-5 py-3 text-sm font-bold text-[#444b50] transition hover:bg-[#f7f7f5] disabled:cursor-not-allowed disabled:opacity-50">Tutup</button>
               {reservationSaved ? (
                 <button type="button" onClick={() => navigate("/jadwal-saya")} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25">Lihat Jadwal Saya <Icon name="arrow" className="h-4 w-4" /></button>
               ) : (
-                <button type="button" onClick={handleReservation} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25">Gabung Kelas <Icon name="arrow" className="h-4 w-4" /></button>
+                <button type="button" onClick={handleReservation} disabled={bookingLoading || selectedClass.alreadyJoined} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#ed6100] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25 disabled:cursor-not-allowed disabled:opacity-60">
+                  {bookingLoading ? "Memproses..." : "Gabung Kelas"} <Icon name="arrow" className="h-4 w-4" />
+                </button>
               )}
             </div>
           </section>
