@@ -70,12 +70,6 @@ function notifyProfileUpdated(profile) {
       detail: profile,
     })
   );
-
-  window.dispatchEvent(
-    new CustomEvent("bugarhub-demo-member-updated", {
-      detail: profile,
-    })
-  );
 }
 
 // Mengambil profil dari database
@@ -338,7 +332,8 @@ export async function uploadCurrentMemberAvatar(file) {
     }
 
     throw new Error(
-      `[${stage}] ${getErrorMessage(error)}`
+      `[${stage}] ${getErrorMessage(error)}`,
+      { cause: error }
     );
   }
 }

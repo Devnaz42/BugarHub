@@ -78,12 +78,6 @@ function notifyHeader(profile) {
       detail: profile,
     })
   );
-
-  window.dispatchEvent(
-    new CustomEvent("bugarhub-demo-member-updated", {
-      detail: profile,
-    })
-  );
 }
 
 export default function MemberProfilePage() {
@@ -206,8 +200,6 @@ export default function MemberProfilePage() {
         avatarDataUrl: "",
       }));
 
-      notifyHeader(saved);
-
       setStatus({
         type: "success",
         text: "Foto profil berhasil diupload dan disimpan ke Supabase.",
@@ -253,8 +245,6 @@ export default function MemberProfilePage() {
         avatarDataUrl: "",
       }));
 
-      notifyHeader(saved);
-
       setStatus({
         type: "success",
         text: "Foto profil berhasil dihapus.",
@@ -298,8 +288,6 @@ export default function MemberProfilePage() {
         avatarUrl: saved.avatarUrl || "",
         avatarDataUrl: "",
       }));
-
-      notifyHeader(saved);
 
       setStatus({
         type: "success",
