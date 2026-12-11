@@ -411,10 +411,14 @@ export default function MemberHeader() {
                       <p className="mt-1 break-all text-xs leading-5 text-[#7a8085] sm:text-sm">{member.email || "Email belum diatur"}</p>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-[#fff0e5] px-2.5 py-1 text-[11px] font-bold text-[#f56600]">Member</span>
-
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${membershipStatus === "active" ? "bg-emerald-50 text-emerald-700" : membershipStatus === "inactive" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
-                          {membershipStatus === "active" ? "Membership Aktif" : membershipStatus === "inactive" ? "Membership Nonaktif" : membershipStatus === "loading" ? "Memuat Membership..." : "Status Membership Tidak Tersedia"}
+                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${membershipStatus === "active" ? "bg-emerald-50 text-emerald-700" : membershipStatus === "inactive" ? "bg-amber-50 text-amber-800" : "bg-[#fff0e5] text-[#f56600]"}`}>
+                          {membershipStatus === "active"
+                            ? "Membership Aktif"
+                            : membershipStatus === "inactive"
+                              ? "Membership Nonaktif"
+                              : membershipStatus === "loading"
+                                ? "Memuat Membership..."
+                                : "Member"}
                         </span>
 
                         <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#f56600] transition hover:underline">
@@ -445,7 +449,7 @@ export default function MemberHeader() {
                       role="menuitem"
                       aria-expanded={profileServicesOpen}
                       onClick={() => setProfileServicesOpen((open) => !open)}
-                      className={menuItemClass(profileServicesOpen || isServiceActive)}
+                      className={menuItemClass(profileServicesOpen || (isServiceActive && !location.pathname.startsWith("/membership")))}
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]">
                         <SmallIcon name="grid" />
@@ -465,17 +469,19 @@ export default function MemberHeader() {
                           className="mb-1.5"
                           onNavigate={closeProfileMenu}
                         />
-                        {serviceItems.map((item) => (
-                          <Link
-                            key={item.to}
-                            to={item.to}
-                            role="menuitem"
-                            onClick={closeProfileMenu}
-                            className={`block rounded-lg px-3 py-2 text-sm transition ${location.pathname === item.to ? "bg-[#fff0e5] font-bold text-[#f56600]" : "text-[#50575d] hover:bg-[#faf7f4] hover:text-[#f56600]"}`}
-                          >
-                            {item.label}
-                          </Link>
-                        ))}
+                        {serviceItems
+                          .filter((item) => item.to !== "/membership")
+                          .map((item) => (
+                            <Link
+                              key={item.to}
+                              to={item.to}
+                              role="menuitem"
+                              onClick={closeProfileMenu}
+                              className={`block rounded-lg px-3 py-2 text-sm transition ${location.pathname === item.to ? "bg-[#fff0e5] font-bold text-[#f56600]" : "text-[#50575d] hover:bg-[#faf7f4] hover:text-[#f56600]"}`}
+                            >
+                              {item.label}
+                            </Link>
+                          ))}
                       </div>
                     )}
                   </div>

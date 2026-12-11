@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
+import SocialIcon from "../components/SocialIcon";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {
@@ -18,6 +19,7 @@ function Icon({ name, className = "h-5 w-5" }) {
   const shapes = {
     chevron: <path d="m9 5 7 7-7 7" />,
     arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
+    arrowUpRight: <path d="M7 17 17 7M8 7h9v9" />,
     dumbbell: <><path d="m6.5 6.5 11 11M4 9l5-5M15 20l5-5M3 7l4-4M17 21l4-4M2 10l2-2M14 22l2-2M8 2l2 2M20 14l2 2" /></>,
     person: <><circle cx="12" cy="4" r="1.7" /><path d="m12 7-1 5-4 2M12 8l4 3 3-1M11 12l-1 6M11 18l-3 3M11 18l4 3" /></>,
     flame: <path d="M12 22c4.4 0 7-3 7-7 0-2.4-1.2-4.4-3.5-6.5-.1 2-1.1 3-2 3.5C13.5 7.3 11.5 4.5 9 2c.3 4.3-1 6.4-2.5 8.5C5.3 12.2 5 13.5 5 15c0 4.1 2.8 7 7 7Z" />,
@@ -77,10 +79,10 @@ const programs = [
 
 function MemberFooter() {
   const socialLinks = [
-    { label: "WhatsApp", icon: "◉" },
-    { label: "Instagram", icon: "◎" },
-    { label: "TikTok", icon: "♪" },
-    { label: "YouTube", icon: "▷" },
+    { label: "WhatsApp", icon: "whatsapp" },
+    { label: "Instagram", icon: "instagram" },
+    { label: "TikTok", icon: "tiktok" },
+    { label: "YouTube", icon: "youtube" },
   ];
 
   return (
@@ -96,8 +98,8 @@ function MemberFooter() {
         <div className="grid grid-cols-2 gap-3">
           {socialLinks.map((item) => (
             <span key={item.label} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-white/90">
-              <span className="text-base text-[#ff6b00]">{item.icon}</span>{item.label}
-              <span className="ml-auto text-white/45">↗</span>
+              <SocialIcon name={item.icon} className="h-4 w-4 shrink-0 text-[#ff6b00]" />{item.label}
+              <Icon name="arrowUpRight" className="ml-auto h-4 w-4 text-white/45" />
             </span>
           ))}
         </div>

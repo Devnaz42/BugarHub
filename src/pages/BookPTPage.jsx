@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
+import SocialIcon from "../components/SocialIcon";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import {
   createSupabasePTBooking,
@@ -22,6 +23,7 @@ function Icon({ name, className = "h-5 w-5" }) {
   };
   const shapes = {
     arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
+    arrowUpRight: <path d="M7 17 17 7M8 7h9v9" />,
     chevron: <path d="m9 5 7 7-7 7" />,
     calendar: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.2" /><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17" /></>,
     star: <path d="m12 3 2.75 5.57 6.15.9-4.45 4.34 1.05 6.12L12 17.04l-5.5 2.89 1.05-6.12L3.1 9.47l6.15-.9L12 3Z" />,
@@ -366,7 +368,7 @@ function BookPTPage() {
       <footer id="contact" className="rounded-t-[30px] bg-[#191c1e] text-white sm:rounded-t-[38px]">
         <div className="mx-auto grid max-w-[1440px] gap-8 px-5 py-9 sm:px-8 sm:py-11 lg:grid-cols-[1.3fr_1fr] lg:items-center lg:gap-12 lg:px-10 xl:px-14">
           <div><Logo tone="light" /><h2 className="mt-5 text-2xl font-black tracking-tight sm:text-3xl">Hubungi Admin &amp; Pendaftaran</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/65 sm:text-base sm:leading-7">Tanya membership, cek jadwal kelas, atau temukan teman latihan baru di kanal resmi BugarHub.</p></div>
-          <div className="grid grid-cols-2 gap-3">{[["WhatsApp", "◉"], ["Instagram", "◎"], ["TikTok", "♪"], ["YouTube", "▷"]].map(([label, symbol]) => <a key={label} href="#contact" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-bold transition hover:border-[#ff6b00]/60 hover:bg-white/10 sm:text-base"><span className="font-black text-[#ff6b00]">{symbol}</span>{label}<span className="ml-auto text-white/45">↗</span></a>)}</div>
+          <div className="grid grid-cols-2 gap-3">{[["WhatsApp", "whatsapp"], ["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"]].map(([label, iconKey]) => <a key={label} href="#contact" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-bold transition hover:border-[#ff6b00]/60 hover:bg-white/10 sm:text-base"><SocialIcon name={iconKey} className="h-4 w-4 shrink-0 text-[#ff6b00]" />{label}<Icon name="arrowUpRight" className="ml-auto h-4 w-4 text-white/45" /></a>)}</div>
         </div>
         <div className="mx-auto max-w-[1440px] border-t border-white/10 px-5 py-5 text-center text-xs text-white/45 sm:px-8 sm:text-sm lg:px-10 xl:px-14">© 2026 BugarHub. Bergerak lebih kuat, setiap hari.</div>
       </footer>
