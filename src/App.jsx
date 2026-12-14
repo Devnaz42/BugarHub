@@ -14,7 +14,6 @@ import OTPVerificationPage from "./pages/OTPVerificationPage";
 import MemberDashboard from "./pages/MemberDashboard";
 import BookPTPage from "./pages/BookPTPage";
 import JadwalKelasPage from "./pages/JadwalKelasPage";
-import LatihanPage from "./pages/LatihanPage";
 import JadwalSayaPage from "./pages/JadwalSayaPage";
 import MemberProfilePage from "./pages/MemberProfilePage";
 import MemberSettingsPage from "./pages/MemberSettingsPage";
@@ -80,15 +79,6 @@ function App() {
   />
 
   <Route path="/jadwal-saya" element={<JadwalSayaPage />} />
-
-  <Route
-    path="/latihan"
-    element={
-      <MembershipRequiredRoute>
-        <LatihanPage />
-      </MembershipRequiredRoute>
-    }
-  />
 
   <Route path="/profile" element={<MemberProfilePage />} />
   <Route path="/settings" element={<MemberSettingsPage />} />

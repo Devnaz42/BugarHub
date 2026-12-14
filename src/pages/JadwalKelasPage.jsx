@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
 import SocialIcon from "../components/SocialIcon";
+import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
 import { supabase } from "../lib/supabaseClient";
 import {
   bookClass,
@@ -310,10 +311,7 @@ function JadwalKelasPage() {
             </p>
           </div>
           {activeDate && (
-            <div className="flex shrink-0 items-center gap-2 self-start rounded-full border border-[#f2d9c7] bg-[#fff5ed] px-4 py-2.5 text-sm font-semibold text-[#b94e00] md:self-auto">
-              <Icon name="calendar" className="h-4 w-4" />
-              {activeDate.longLabel}
-            </div>
+            <MemberBadgeChip icon="calendar" label={activeDate.longLabel} />
           )}
         </section>
 
@@ -346,13 +344,18 @@ function JadwalKelasPage() {
               Memuat jadwal kelas...
             </div>
           ) : loadError ? (
-            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm leading-6 text-red-700">
-              <p className="font-bold">Jadwal kelas gagal dimuat.</p>
-              <p className="mt-1">{loadError}</p>
-              <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-full border border-red-300 px-4 py-2 font-bold transition hover:bg-red-100">
-                Muat ulang halaman
-              </button>
-            </div>
+            <MemberNoticeCard
+              tone="danger"
+              role="alert"
+              title="Jadwal kelas gagal dimuat."
+              action={
+                <button type="button" onClick={() => window.location.reload()} className="rounded-full border border-[#e6e8eb] bg-white px-4 py-2 text-xs font-bold text-[#202326] transition hover:border-[#ff6b00] hover:text-[#f56600]">
+                  Muat ulang halaman
+                </button>
+              }
+            >
+              {loadError}
+            </MemberNoticeCard>
           ) : visibleClasses.length === 0 ? (
             <div className="rounded-[26px] border border-dashed border-[#dfe2e2] bg-white px-5 py-12 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00]">
@@ -379,8 +382,15 @@ function JadwalKelasPage() {
                     <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{classItem.name}</h2>
                     <p className="mt-1 text-sm text-[#737a80] sm:text-base">{classItem.studio}<span className="mx-1">·</span>{classItem.floor}</p>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-[#737a80]">{classItem.description}</p>
-                    <p className={`mt-3 inline-flex items-center gap-2 text-sm font-semibold sm:text-base ${classItem.statusType === "full" ? "text-[#c43c3c]" : classItem.statusType === "limited" ? "text-[#d58a00]" : classItem.statusType === "joined" ? "text-[#3975b8]" : "text-[#15966a]"}`}>
-                      <span className={`h-2.5 w-2.5 rounded-full ${classItem.statusType === "full" ? "bg-[#dc4545]" : classItem.statusType === "limited" ? "bg-[#e5a000]" : classItem.statusType === "joined" ? "bg-[#3975b8]" : "bg-[#19a875]"}`} />
+                    <p className={`mt-3 inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-bold sm:text-sm ${
+                      classItem.statusType === "full"
+                        ? "border-[#e5e7eb] bg-[#f3f4f6] text-[#6b7280]"
+                        : classItem.statusType === "limited"
+                          ? "border-[#fed7aa] bg-[#fff7ed] text-[#c2410c]"
+                          : classItem.statusType === "joined"
+                            ? "border-[#191c1e] bg-[#191c1e] text-white"
+                            : "border-[#ffd8bd] bg-[#fff4ec] text-[#d45300]"
+                    }`}>
                       {classItem.status}{classItem.statusType !== "joined" ? ` · ${classItem.reservableSeats} tempat tersedia` : ""}
                     </p>
                   </div>
@@ -453,7 +463,15 @@ function JadwalKelasPage() {
               <div className="mt-2 text-sm text-[#737a80]">Sisa kapasitas: <span className="font-bold text-[#202326]">{selectedClass.reservableSeats} dari {selectedClass.capacity} tempat</span></div>
             </div>
 
-            {reservationMessage && <div role="status" className={`mt-4 rounded-xl border p-3.5 text-sm leading-6 ${reservationSaved ? "border-[#bfe8d4] bg-[#effbf5] text-[#16764d]" : "border-[#ffd0ae] bg-[#fff5ed] text-[#9d4300]"}`}>{reservationMessage}</div>}
+            {reservationMessage && (
+              <MemberNoticeCard
+                tone={reservationSaved ? "success" : "brand"}
+                className="mt-4"
+                compact
+              >
+                {reservationMessage}
+              </MemberNoticeCard>
+            )}
             <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button type="button" onClick={closeReservation} disabled={bookingLoading} className="rounded-full border border-[#e1e3e4] px-5 py-3 text-sm font-bold text-[#444b50] transition hover:bg-[#f7f7f5] disabled:cursor-not-allowed disabled:opacity-50">Tutup</button>
               {reservationSaved ? (

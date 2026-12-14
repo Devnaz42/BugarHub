@@ -13,7 +13,6 @@ import { usePendingMembershipOrder } from "../hooks/usePendingMembershipOrder";
 const serviceItems = [
   { label: "Book PT", description: "Pilih personal trainer", to: "/book-pt", icon: "pt" },
   { label: "Jadwal Kelas", description: "Cari kelas dan reservasi", to: "/jadwal", icon: "calendar" },
-  { label: "Latihan", description: "Program dan panduan latihan", to: "/latihan", icon: "activity" },
   { label: "Membership & Token PT", description: "Paket membership & pembayaran", to: "/membership", icon: "membership" },
 ];
 
@@ -456,7 +455,7 @@ export default function MemberHeader() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold">Layanan</span>
-                        <span className="mt-0.5 block text-xs text-[#7a8085]">Book PT, jadwal kelas, dan latihan</span>
+                        <span className="mt-0.5 block text-xs text-[#7a8085]">Book PT dan jadwal kelas</span>
                       </span>
                       <SmallIcon name="chevron" className={`h-4 w-4 shrink-0 transition-transform ${profileServicesOpen ? "rotate-90" : "-rotate-90"}`} />
                     </button>

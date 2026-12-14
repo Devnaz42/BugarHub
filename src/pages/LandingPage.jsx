@@ -8,7 +8,6 @@ import { getMemberPTEntitlement } from "../utils/ptBookingData";
 const publicServiceMenu = [
   { label: "Book PT", description: "Pilih personal trainer", type: "trainer" },
   { label: "Jadwal Kelas", description: "Cek kelas dan reservasi", type: "calendar" },
-  { label: "Latihan", description: "Program dan panduan latihan", type: "dumbbell" },
 ];
 
 const services = [
@@ -318,8 +317,8 @@ function RestrictedAccessModal({ open, onClose, mode = "login" }) {
         </h2>
         <p className="mx-auto mt-2 max-w-[330px] text-sm leading-6 text-[#737980]">
           {mode === "membership"
-            ? "Aktifkan membership untuk menggunakan layanan Book PT, Jadwal Kelas, dan Latihan. Riwayat tetap dapat dilihat di Jadwal Saya."
-            : "Silakan login terlebih dahulu untuk mengakses layanan Book PT, Jadwal Kelas, dan Latihan."}
+            ? "Aktifkan membership untuk menggunakan layanan Book PT dan Jadwal Kelas. Riwayat tetap dapat dilihat di Jadwal Saya."
+            : "Silakan login terlebih dahulu untuk mengakses layanan Book PT dan Jadwal Kelas."}
         </p>
 
         <Link
@@ -471,7 +470,6 @@ const requestAccess = (serviceLabel = "Book PT") => {
   const serviceRoutes = {
     "Book PT": "/book-pt",
     "Jadwal Kelas": "/jadwal",
-    "Latihan": "/latihan",
   };
 
   navigate(serviceRoutes[serviceLabel] || "/dashboard");

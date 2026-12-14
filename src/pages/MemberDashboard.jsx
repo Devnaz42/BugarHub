@@ -133,8 +133,8 @@ function MemberDashboard() {
           <div className="absolute -right-16 -top-20 -z-10 h-64 w-64 rounded-full bg-[#ffb67b]/25 sm:h-80 sm:w-80" />
           <div className="absolute -bottom-28 right-24 -z-10 h-56 w-56 rounded-full bg-white/35 blur-2xl" />
           <div className="relative z-10 max-w-3xl lg:max-w-[68%] xl:max-w-[65%]">
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/85 px-4 py-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#f56600] sm:text-sm">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b00]" />
+            <p className="inline-flex items-center gap-2 rounded-xl border border-[#ffd8bd] bg-white/95 px-3.5 py-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#f56600] shadow-sm sm:text-sm">
+              <Icon name="calendar" className="h-4 w-4 text-[#ff6b00]" />
               {todayLabel}
             </p>
             <h1 className="mt-5 max-w-3xl text-3xl font-black leading-[1.08] tracking-tight sm:text-4xl lg:text-5xl xl:text-[3.5rem]">
@@ -212,9 +212,6 @@ function MemberDashboard() {
               <Link to="/jadwal" className="flex items-center justify-between rounded-xl border border-[#eceeef] px-4 py-3 text-sm font-bold text-[#343b40] transition hover:border-[#ffc49e] hover:bg-[#fff8f3] hover:text-[#f56600]">
                 <span className="inline-flex items-center gap-3"><Icon name="calendar" className="h-5 w-5 text-[#ff6b00]" />Jadwal Kelas</span><Icon name="chevron" className="h-4 w-4" />
               </Link>
-              <Link to="/latihan" className="flex items-center justify-between rounded-xl border border-[#eceeef] px-4 py-3 text-sm font-bold text-[#343b40] transition hover:border-[#ffc49e] hover:bg-[#fff8f3] hover:text-[#f56600]">
-                <span className="inline-flex items-center gap-3"><Icon name="bolt" className="h-5 w-5 text-[#ff6b00]" />Latihan</span><Icon name="chevron" className="h-4 w-4" />
-              </Link>
             </div>
           </article>
         </section>
@@ -223,7 +220,7 @@ function MemberDashboard() {
             <article className="rounded-[26px] border border-[#f2d9c7] bg-white p-5 shadow-sm sm:p-7">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00]"><Icon name="bolt" className="h-7 w-7" /></div>
               <h3 className="mt-4 text-xl font-extrabold sm:text-2xl">Aktifkan Membership</h3>
-              <p className="mt-2 text-sm leading-6 text-[#737a80] sm:text-base">Book PT, reservasi kelas, dan latihan tersedia setelah membership aktif.</p>
+              <p className="mt-2 text-sm leading-6 text-[#737a80] sm:text-base">Book PT dan reservasi kelas tersedia setelah membership aktif.</p>
               <Link to="/membership" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#ec6100]">Lihat Paket Membership <Icon name="arrow" className="h-4 w-4" /></Link>
             </article>
             <article className="rounded-[26px] border border-[#e5e7e9] bg-white p-5 shadow-sm sm:p-7">

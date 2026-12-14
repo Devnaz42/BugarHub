@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
+import { MemberNoticeCard } from "../components/MemberUi";
 import {
   cancelClassReservation,
   fetchMemberClassReservations,
@@ -240,8 +241,13 @@ export default function JadwalSayaPage() {
           </Link>
         </section>
 
-        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f2dece] bg-[#fff6ef] px-4 py-3 text-sm text-[#87593b] sm:px-5">
-          <span className="font-bold">{classLoading ? "Memuat reservasi kelas..." : `${activeClassReservations.length} reservasi kelas`} · {ptLoading ? "Memuat booking PT..." : `${ptBookings.length} booking PT`} · {ptEntitlement.ptCredits} sesi PT tersisa</span>
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e6e8eb] bg-white px-4 py-3.5 text-sm text-[#202326] shadow-[0_2px_10px_rgba(16,24,40,0.03)] sm:px-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#fff1e6] text-[#ff6b00]">
+              <Icon name="calendar" className="h-4 w-4" />
+            </span>
+            <span className="font-bold">{classLoading ? "Memuat reservasi kelas..." : `${activeClassReservations.length} reservasi kelas`} · {ptLoading ? "Memuat booking PT..." : `${ptBookings.length} booking PT`} · <span className="text-[#f56600]">{ptEntitlement.ptCredits} sesi PT tersisa</span></span>
+          </div>
         </div>
 
         <section className="mt-6 rounded-[24px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] sm:p-6" aria-label="Booking Personal Trainer">
@@ -253,12 +259,31 @@ export default function JadwalSayaPage() {
             </div>
             <Link to="/book-pt" className="inline-flex w-fit items-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#eb6100]">Cari PT <Icon name="arrow" className="h-4 w-4" /></Link>
           </div>
-          {ptNotice && <div role="status" aria-live="polite" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-[#ffd0ae] bg-[#fff5ed] px-4 py-3 text-sm leading-6 text-[#9d4300]"><span>{ptNotice}</span><button type="button" onClick={() => setPTNotice("")} aria-label="Tutup pemberitahuan" className="font-bold">×</button></div>}
-          {ptError && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"><span>{ptError}</span><button type="button" onClick={() => window.location.reload()} className="font-bold underline">Muat ulang</button></div>}
+          {ptNotice && (
+            <MemberNoticeCard tone="brand" className="mt-4" onDismiss={() => setPTNotice("")}>
+              {ptNotice}
+            </MemberNoticeCard>
+          )}
+          {ptError && (
+            <MemberNoticeCard
+              tone="danger"
+              role="alert"
+              className="mt-4"
+              action={
+                <button type="button" onClick={() => window.location.reload()} className="text-xs font-bold text-[#f56600] underline">
+                  Muat ulang
+                </button>
+              }
+            >
+              {ptError}
+            </MemberNoticeCard>
+          )}
           {ptLoading ? (
             <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat booking PT...</p></div>
           ) : ptError && ptBookings.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Data booking PT belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi lalu muat ulang halaman.</p></div>
+            <MemberNoticeCard tone="danger" title="Data booking PT belum dapat dimuat" className="mt-4">
+              Periksa koneksi lalu muat ulang halaman.
+            </MemberNoticeCard>
           ) : ptBookings.length === 0 ? (
             <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="dumbbell" /></div><p className="mt-3 text-sm font-bold text-[#34383b]">Belum ada booking PT</p><p className="mt-1 text-xs text-[#737a80]">Booking yang berhasil dibuat akan langsung muncul di sini.</p></div>
           ) : (
@@ -294,13 +319,32 @@ export default function JadwalSayaPage() {
             <Link to="/jadwal" className="inline-flex w-fit items-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2.5 text-sm font-bold text-[#697077] transition hover:border-[#ffbd94] hover:bg-[#fff8f3] hover:text-[#c95700]">Cari kelas <Icon name="arrow" className="h-4 w-4" /></Link>
           </div>
 
-          {classNotice && <div role="status" aria-live="polite" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-[#bfe8d4] bg-[#effbf5] px-4 py-3 text-sm leading-6 text-[#16764d]"><span>{classNotice}</span><button type="button" onClick={() => setClassNotice("")} aria-label="Tutup pemberitahuan" className="font-bold">×</button></div>}
-          {classError && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"><span>{classError}</span><button type="button" onClick={() => void refreshClassData()} className="font-bold underline">Coba lagi</button></div>}
+          {classNotice && (
+            <MemberNoticeCard tone="success" className="mt-4" onDismiss={() => setClassNotice("")}>
+              {classNotice}
+            </MemberNoticeCard>
+          )}
+          {classError && (
+            <MemberNoticeCard
+              tone="danger"
+              role="alert"
+              className="mt-4"
+              action={
+                <button type="button" onClick={() => void refreshClassData()} className="text-xs font-bold text-[#f56600] underline">
+                  Coba lagi
+                </button>
+              }
+            >
+              {classError}
+            </MemberNoticeCard>
+          )}
 
           {classLoading ? (
             <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat reservasi kelas...</p></div>
           ) : classError && classReservations.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Reservasi kelas belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi internet, lalu coba lagi.</p></div>
+            <MemberNoticeCard tone="danger" title="Reservasi kelas belum dapat dimuat" className="mt-4">
+              Periksa koneksi internet, lalu coba lagi.
+            </MemberNoticeCard>
           ) : classReservations.length === 0 ? (
             <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center">
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="calendar" /></div>

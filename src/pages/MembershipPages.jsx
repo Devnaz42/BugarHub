@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
 import Logo from "../components/Logo";
 import SocialIcon from "../components/SocialIcon";
+import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
 import { readDemoMember } from "../utils/demoData";
 import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import {
@@ -521,12 +522,9 @@ useEffect(() => {
   )}
 
   {dataError && (
-    <div
-      role="alert"
-      className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-    >
-      Gagal memuat data Membership: {dataError}
-    </div>
+    <MemberNoticeCard tone="danger" role="alert" title="Gagal memuat data Membership" className="mt-4">
+      {dataError}
+    </MemberNoticeCard>
   )}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
@@ -534,10 +532,11 @@ useEffect(() => {
           <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Pilih Paket &amp; Token PT</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#748092] sm:text-base">Atur akses gym dan saldo sesi Personal Trainer sesuai kebutuhan latihanmu.</p>
         </div>
-        <span className={`inline-flex w-fit items-center gap-2 rounded-full px-4 py-2 text-xs font-bold ${membershipActive ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
-          <span className={`h-2 w-2 rounded-full ${membershipActive ? "bg-emerald-500" : "bg-amber-500"}`} />
-          Membership {membershipActive ? "Aktif" : "Nonaktif"}
-        </span>
+        <MemberBadgeChip
+          icon="shield"
+          tone={membershipActive ? "dark" : "brand"}
+          label={`Membership ${membershipActive ? "Aktif" : "Nonaktif"}`}
+        />
       </div>
 
       <section className="mt-6 flex flex-col gap-3 rounded-2xl bg-[#ff6b00] p-4 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
@@ -554,13 +553,15 @@ useEffect(() => {
 
 
       {!membershipActive && (
-        <div className="mt-6 rounded-2xl border border-[#f4c4a2] bg-[#fff7f0] p-4 text-sm leading-6 text-[#99501d]">
+        <MemberNoticeCard tone="brand" icon="info" className="mt-6">
           Membership harus aktif untuk membeli Token PT saja. Pilih paket membership di bawah; setelah paket dipilih, kamu juga boleh menambahkan Token PT dalam transaksi yang sama.
-        </div>
+        </MemberNoticeCard>
       )}
 
       {tokenOnlySelection && (
-        <div className="mt-5 rounded-xl bg-[#f0fbf5] px-4 py-3 text-sm text-[#176344]">Pembelian ini hanya menambah saldo Token PT. Paket dan masa berlaku membership tidak akan berubah.</div>
+        <MemberNoticeCard tone="success" icon="check" className="mt-5">
+          Pembelian ini hanya menambah saldo Token PT. Paket dan masa berlaku membership tidak akan berubah.
+        </MemberNoticeCard>
       )}
 
       <section className="mt-8">
@@ -783,12 +784,9 @@ export function MembershipPaymentPage() {
         <OrderSummary draft={draft} />
 
         {orderError && (
-          <p
-            role="alert"
-            className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          >
+          <MemberNoticeCard tone="danger" role="alert" className="mt-4" compact>
             {orderError}
-          </p>
+          </MemberNoticeCard>
         )}
 
         <section className="mt-6">
@@ -967,12 +965,14 @@ export function MembershipQrisPage() {
                 </p>
               </div>
             ) : isOrderClosed ? (
-              <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-left text-xs text-amber-900">
-                <p className="font-bold">Pesanan sudah berakhir atau dibatalkan</p>
-                <p className="mt-1">
-                  Silakan tekan tombol &quot;Pilih Paket Kembali&quot; di atas untuk membuat pesanan baru.
-                </p>
-              </div>
+              <MemberNoticeCard
+                tone="brand"
+                title="Pesanan sudah berakhir atau dibatalkan"
+                className="w-full"
+                compact
+              >
+                Silakan tekan tombol &quot;Pilih Paket Kembali&quot; di atas untuk membuat pesanan baru.
+              </MemberNoticeCard>
             ) : chargeData?.qrUrl ? (
               <img
                 src={chargeData.qrUrl}
@@ -982,21 +982,25 @@ export function MembershipQrisPage() {
             ) : null}
 
             {chargeError && (
-              <div
+              <MemberNoticeCard
+                tone="danger"
                 role="alert"
-                className="mt-4 w-full rounded-xl border border-red-200 bg-red-50 p-3 text-left text-xs text-red-700"
+                title="QRIS Midtrans belum siap"
+                className="mt-4 w-full"
+                compact
+                action={
+                  <button
+                    type="button"
+                    disabled={isCharging}
+                    onClick={() => setRetryCount((count) => count + 1)}
+                    className="rounded-full bg-[#ff6b00] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#e85c00] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Coba Muat QRIS Lagi
+                  </button>
+                }
               >
-                <p className="font-bold">QRIS Midtrans belum siap:</p>
-                <p className="mt-1">{chargeError}</p>
-                <button
-                  type="button"
-                  disabled={isCharging}
-                  onClick={() => setRetryCount((count) => count + 1)}
-                  className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Coba Muat QRIS Lagi
-                </button>
-              </div>
+                {chargeError}
+              </MemberNoticeCard>
             )}
 
             {!isOrderClosed && (
@@ -1232,25 +1236,26 @@ export function MembershipVirtualAccountPage() {
               Membuat instruksi {selectedChannel.name} di Midtrans...
             </div>
           ) : chargeError ? (
-            <div
+            <MemberNoticeCard
+              tone="danger"
               role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              title={`Instruksi pembayaran ${selectedChannel.name} belum tersedia`}
+              compact
+              action={
+                selectedChannel.coreApiSupported ? (
+                  <button
+                    type="button"
+                    disabled={isCharging}
+                    onClick={() => setRetryCount((count) => count + 1)}
+                    className="rounded-full bg-[#ff6b00] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#e85c00] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Coba Buat Ulang
+                  </button>
+                ) : null
+              }
             >
-              <p className="font-bold">
-                Instruksi pembayaran {selectedChannel.name} belum tersedia
-              </p>
-              <p className="mt-1 text-xs leading-5">{chargeError}</p>
-              {selectedChannel.coreApiSupported && (
-                <button
-                  type="button"
-                  disabled={isCharging}
-                  onClick={() => setRetryCount((count) => count + 1)}
-                  className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Coba Buat Ulang
-                </button>
-              )}
-            </div>
+              {chargeError}
+            </MemberNoticeCard>
           ) : isMandiri ? (
             <div className="space-y-4">
               <div>

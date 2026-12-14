@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
 import SocialIcon from "../components/SocialIcon";
+import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import {
   createSupabasePTBooking,
@@ -278,24 +279,30 @@ function BookPTPage() {
             <h1 className="mt-2 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">Booking Personal Trainer</h1>
             <p className="mt-3 max-w-3xl text-base leading-7 text-[#737a80] sm:text-lg sm:leading-8">Pilih coach sesuai target latihan dan jadwalkan sesi pada slot yang benar-benar tersedia.</p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 self-start rounded-full border border-[#f2d9c7] bg-[#fff5ed] px-4 py-2.5 text-sm font-semibold text-[#b94e00] md:self-auto">
-            <span className="h-2 w-2 rounded-full bg-[#ff6b00]" /> Slot sesi tersedia pukul 08.00–22.00
-          </div>
+          <MemberBadgeChip icon="clock" label="Slot sesi tersedia pukul 08.00–22.00" />
         </section>
 
         <section className="mt-6 grid gap-3 sm:grid-cols-2" aria-label="Status sesi PT">
-          <article className="flex items-center gap-3 rounded-2xl border border-[#f2d9c7] bg-white p-4">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e7] text-[#f56600]"><Icon name="shield" /></span>
-            <div><p className="text-xs font-semibold text-[#737a80]">Status membership</p><p className={`mt-1 text-base font-extrabold ${isLoadingPage ? "text-[#737a80]" : entitlement.membershipStatus === "active" ? "text-emerald-700" : "text-red-600"}`}>{isLoadingPage ? "Memuat..." : entitlement.membershipStatus === "active" ? "Aktif" : "Tidak aktif"}</p></div>
+          <article className="flex items-center gap-3.5 rounded-2xl border border-[#e6e8eb] bg-white p-4 shadow-[0_2px_10px_rgba(16,24,40,0.03)]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e6] text-[#ff6b00]"><Icon name="shield" /></span>
+            <div><p className="text-xs font-semibold text-[#737a80]">Status membership</p><p className={`mt-1 text-base font-extrabold ${isLoadingPage ? "text-[#737a80]" : entitlement.membershipStatus === "active" ? "text-[#f56600]" : "text-[#202326]"}`}>{isLoadingPage ? "Memuat..." : entitlement.membershipStatus === "active" ? "Aktif" : "Tidak aktif"}</p></div>
           </article>
-          <article className="flex items-center gap-3 rounded-2xl border border-[#f2d9c7] bg-white p-4">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e7] text-[#f56600]"><Icon name="gift" /></span>
+          <article className="flex items-center gap-3.5 rounded-2xl border border-[#e6e8eb] bg-white p-4 shadow-[0_2px_10px_rgba(16,24,40,0.03)]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e6] text-[#ff6b00]"><Icon name="gift" /></span>
             <div><p className="text-xs font-semibold text-[#737a80]">Sesi PT tersedia</p><p className="mt-1 text-base font-extrabold text-[#202326]">{entitlement.ptCredits} sesi</p></div>
           </article>
         </section>
 
-        {!isLoadingPage && entitlement.membershipStatus !== "active" && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">Membership kamu tidak aktif. Kamu masih bisa melihat profil trainer, tetapi booking PT memerlukan membership aktif.</div>}
-        {!isLoadingPage && entitlement.membershipStatus === "active" && entitlement.ptCredits < 1 && <div className="mt-4 rounded-xl border border-[#ffd9bf] bg-[#fff7f1] px-4 py-3 text-sm leading-6 text-[#9a480e]">Kamu belum memiliki sesi PT yang dapat digunakan. Tambahkan sesi sebelum mengirim permintaan booking.</div>}
+        {!isLoadingPage && entitlement.membershipStatus !== "active" && (
+          <MemberNoticeCard tone="brand" icon="shield" title="Membership belum aktif" className="mt-4">
+            Kamu masih bisa melihat profil trainer, tetapi booking PT memerlukan membership aktif.
+          </MemberNoticeCard>
+        )}
+        {!isLoadingPage && entitlement.membershipStatus === "active" && entitlement.ptCredits < 1 && (
+          <MemberNoticeCard tone="brand" icon="bolt" title="Saldo sesi PT kosong" className="mt-4">
+            Kamu belum memiliki sesi PT yang dapat digunakan. Tambahkan sesi sebelum mengirim permintaan booking.
+          </MemberNoticeCard>
+        )}
 
         <section className="mt-8 grid gap-5 lg:mt-10 lg:grid-cols-2 xl:gap-6" aria-label="Daftar personal trainer">
           {isLoadingPage && (
@@ -305,9 +312,9 @@ function BookPTPage() {
           )}
 
           {!isLoadingPage && pageError && (
-            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm leading-6 text-red-700 lg:col-span-2">
+            <MemberNoticeCard tone="danger" role="alert" title="Daftar trainer gagal dimuat" className="lg:col-span-2">
               {pageError}
-            </div>
+            </MemberNoticeCard>
           )}
 
           {!isLoadingPage && !pageError && coaches.length === 0 && (
@@ -398,17 +405,17 @@ function BookPTPage() {
 
             {bookingSuccess ? (
               <div className="overflow-y-auto p-5 sm:p-7">
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:p-6">
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xl font-black text-emerald-700">✓</span>
+                <div className="rounded-2xl border border-[#e6e8eb] border-l-4 border-l-[#ff6b00] bg-white p-5 shadow-sm sm:p-6">
+                  <div className="flex items-start gap-3.5">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff1e6] text-xl font-black text-[#ff6b00]">✓</span>
                     <div>
-                      <p className="text-lg font-black text-emerald-900">Sesi berhasil dijadwalkan</p>
-                      <p className="mt-1 text-sm leading-6 text-emerald-800">{bookingMessage}</p>
-                      {confirmedBooking && <p className="mt-2 text-sm font-semibold text-emerald-900">{formatLongDate(confirmedBooking.date)} · {confirmedBooking.startTime}–{confirmedBooking.endTime}</p>}
+                      <p className="text-lg font-black text-[#202326]">Sesi berhasil dijadwalkan</p>
+                      <p className="mt-1 text-sm leading-6 text-[#555d65]">{bookingMessage}</p>
+                      {confirmedBooking && <p className="mt-2 inline-flex rounded-lg bg-[#f6f7f8] px-3 py-1.5 text-sm font-bold text-[#202326]">{formatLongDate(confirmedBooking.date)} · {confirmedBooking.startTime}–{confirmedBooking.endTime}</p>}
                     </div>
                   </div>
                   <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <button type="button" onClick={closeBooking} className="min-h-11 rounded-full border border-emerald-200 bg-white px-5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100">Tutup</button>
+                    <button type="button" onClick={closeBooking} className="min-h-11 rounded-full border border-[#e1e3e4] bg-white px-5 text-sm font-bold text-[#444b50] transition hover:bg-[#f6f7f8]">Tutup</button>
                     <Link to="/jadwal-saya" onClick={closeBooking} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Lihat Jadwal Saya <Icon name="arrow" className="h-4 w-4" /></Link>
                   </div>
                 </div>
@@ -429,7 +436,7 @@ function BookPTPage() {
                       <p className="mt-0.5 text-sm text-[#687078]">{selectedCoach.focus}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#687078] sm:text-sm">
                         <span className="inline-flex items-center gap-1.5 text-[#36404a]"><Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" /> {selectedCoach.rating == null ? "Belum ada rating" : Number(selectedCoach.rating).toFixed(1)}</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Jadwal diperbarui otomatis</span>
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6e8eb] bg-white px-2.5 py-1 text-xs font-bold text-[#36404a]"><Icon name="clock" className="h-3.5 w-3.5 text-[#ff6b00]" />Jadwal diperbarui otomatis</span>
                       </div>
                       <p className="mt-1.5 text-xs font-semibold text-[#b94e00]">Saldo sesi PT kamu: {entitlement.ptCredits} sesi</p>
                     </div>
@@ -512,7 +519,11 @@ function BookPTPage() {
                       {selectedSlot.note && <p className="sm:col-span-2">{selectedSlot.note}</p>}
                     </div>
                   )}
-                  {bookingMessage && <div role="alert" className="rounded-xl border border-[#ffd0ae] bg-[#fff5ed] p-3.5 text-sm leading-6 text-[#9d4300]">{bookingMessage}</div>}
+                  {bookingMessage && (
+                    <MemberNoticeCard tone="brand" role="alert" compact>
+                      {bookingMessage}
+                    </MemberNoticeCard>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 flex-col gap-3 border-t border-[#edf0f2] bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
