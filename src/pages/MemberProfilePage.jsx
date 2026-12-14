@@ -127,7 +127,7 @@ export default function MemberProfilePage() {
             type: "error",
             text:
               error.message ||
-              "Gagal mengambil data profil dari Supabase.",
+              "Gagal mengambil data profil.",
           });
         }
       } finally {
@@ -202,7 +202,7 @@ export default function MemberProfilePage() {
 
       setStatus({
         type: "success",
-        text: "Foto profil berhasil diupload dan disimpan ke Supabase.",
+        text: "Foto profil berhasil diperbarui.",
       });
     } catch (error) {
       console.error("Gagal upload foto:", error);
@@ -369,7 +369,7 @@ export default function MemberProfilePage() {
 
         {isLoading && (
           <div className="mt-6 rounded-xl border border-[#e5e7e9] bg-white p-5 text-sm text-[#737a80]">
-            Memuat data profil dari Supabase...
+            Memuat data profil...
           </div>
         )}
 
@@ -451,7 +451,7 @@ export default function MemberProfilePage() {
                     Personal Information
                   </h2>
                   <p className="mt-1 text-sm text-[#7c8389]">
-                    Perubahan nama dan nomor telepon disimpan ke database BugarHub.
+                    Kelola nama dan nomor telepon untuk akun BugarHub kamu.
                   </p>
                 </div>
               </div>
@@ -551,10 +551,6 @@ export default function MemberProfilePage() {
                 </button>
               </div>
             </form>
-
-            <p className="mt-5 rounded-xl border border-[#f3d2bd] bg-[#fff8f3] px-4 py-3 text-xs leading-5 text-[#925b39]">
-              Nama, nomor telepon, dan foto profil tersimpan melalui Supabase.
-            </p>
           </>
         )}
       </div>

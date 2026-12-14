@@ -104,7 +104,7 @@ export default function JadwalSayaPage() {
       setClassReservations(mapClassReservations(reservations, publishedClasses));
       setClassError("");
     } catch (error) {
-      setClassError(error.message || "Gagal mengambil reservasi kelas dari Supabase.");
+      setClassError(error.message || "Gagal memuat reservasi kelas.");
     } finally {
       setClassLoading(false);
     }
@@ -121,7 +121,7 @@ export default function JadwalSayaPage() {
       setPTEntitlement({ ptCredits: membershipData.ptCredits });
       setPTError("");
     } catch (error) {
-      setPTError(error.message || "Gagal mengambil data Jadwal PT dari Supabase.");
+      setPTError(error.message || "Gagal memuat data jadwal PT.");
     } finally {
       setPTLoading(false);
     }
@@ -242,7 +242,6 @@ export default function JadwalSayaPage() {
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f2dece] bg-[#fff6ef] px-4 py-3 text-sm text-[#87593b] sm:px-5">
           <span className="font-bold">{classLoading ? "Memuat reservasi kelas..." : `${activeClassReservations.length} reservasi kelas`} · {ptLoading ? "Memuat booking PT..." : `${ptBookings.length} booking PT`} · {ptEntitlement.ptCredits} sesi PT tersisa</span>
-          <span className="text-xs sm:text-sm">Data kelas dan Booking PT tersimpan di Supabase.</span>
         </div>
 
         <section className="mt-6 rounded-[24px] border border-[#e4e5e5] bg-white p-5 shadow-[0_8px_28px_rgba(20,24,28,0.035)] sm:p-6" aria-label="Booking Personal Trainer">
@@ -257,7 +256,7 @@ export default function JadwalSayaPage() {
           {ptNotice && <div role="status" aria-live="polite" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-[#ffd0ae] bg-[#fff5ed] px-4 py-3 text-sm leading-6 text-[#9d4300]"><span>{ptNotice}</span><button type="button" onClick={() => setPTNotice("")} aria-label="Tutup pemberitahuan" className="font-bold">×</button></div>}
           {ptError && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"><span>{ptError}</span><button type="button" onClick={() => window.location.reload()} className="font-bold underline">Muat ulang</button></div>}
           {ptLoading ? (
-            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat booking PT dari database...</p></div>
+            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat booking PT...</p></div>
           ) : ptError && ptBookings.length === 0 ? (
             <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Data booking PT belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi lalu muat ulang halaman.</p></div>
           ) : ptBookings.length === 0 ? (
@@ -299,9 +298,9 @@ export default function JadwalSayaPage() {
           {classError && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"><span>{classError}</span><button type="button" onClick={() => void refreshClassData()} className="font-bold underline">Coba lagi</button></div>}
 
           {classLoading ? (
-            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat reservasi kelas dari Supabase...</p></div>
+            <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#737a80]">Memuat reservasi kelas...</p></div>
           ) : classError && classReservations.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Reservasi kelas belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi Supabase, lalu coba lagi.</p></div>
+            <div className="mt-4 rounded-xl border border-dashed border-red-200 bg-red-50 px-4 py-8 text-center"><p className="text-sm font-bold text-red-700">Reservasi kelas belum dapat dimuat</p><p className="mt-1 text-xs text-red-600">Periksa koneksi internet, lalu coba lagi.</p></div>
           ) : classReservations.length === 0 ? (
             <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center">
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="calendar" /></div>
@@ -339,8 +338,6 @@ export default function JadwalSayaPage() {
             })}</div>
           )}
         </section>
-
-        <p className="mt-6 text-xs leading-5 text-[#969da2]">Reservasi kelas, Booking PT, dan saldo PT Credits tersinkron dengan Supabase.</p>
       </div>
 
       {cancellationTarget && (

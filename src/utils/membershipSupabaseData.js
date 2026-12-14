@@ -342,7 +342,7 @@ export async function createMembershipOrder({
   }
 
   if (!data) {
-    throw new Error("Supabase tidak mengembalikan ID pesanan.");
+    throw new Error("Gagal membuat pesanan. Silakan coba kembali.");
   }
 
   window.dispatchEvent(new Event("bugarhub-membership-updated"));

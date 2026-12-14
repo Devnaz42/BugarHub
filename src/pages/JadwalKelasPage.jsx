@@ -195,7 +195,7 @@ function JadwalKelasPage() {
         setLoadError("");
       } catch (error) {
         if (!isMounted) return;
-        setLoadError(error.message || "Gagal mengambil jadwal kelas dari Supabase.");
+        setLoadError(error.message || "Gagal memuat jadwal kelas.");
       } finally {
         if (isMounted && showLoading) setLoading(false);
       }
@@ -343,7 +343,7 @@ function JadwalKelasPage() {
         <section className="mt-6 space-y-4 sm:mt-7 sm:space-y-5" aria-label="Daftar kelas">
           {loading ? (
             <div className="rounded-[26px] border border-[#e4e5e5] bg-white px-5 py-12 text-center text-sm font-semibold text-[#737a80]">
-              Memuat jadwal kelas dari Supabase...
+              Memuat jadwal kelas...
             </div>
           ) : loadError ? (
             <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm leading-6 text-red-700">

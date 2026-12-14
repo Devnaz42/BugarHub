@@ -300,7 +300,7 @@ function BookPTPage() {
         <section className="mt-8 grid gap-5 lg:mt-10 lg:grid-cols-2 xl:gap-6" aria-label="Daftar personal trainer">
           {isLoadingPage && (
             <div className="rounded-2xl border border-[#e4e5e5] bg-white p-6 text-sm text-[#687078] lg:col-span-2">
-              Memuat daftar Trainer dari Supabase...
+              Memuat daftar Trainer...
             </div>
           )}
 
@@ -429,7 +429,7 @@ function BookPTPage() {
                       <p className="mt-0.5 text-sm text-[#687078]">{selectedCoach.focus}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#687078] sm:text-sm">
                         <span className="inline-flex items-center gap-1.5 text-[#36404a]"><Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" /> {selectedCoach.rating == null ? "Belum ada rating" : Number(selectedCoach.rating).toFixed(1)}</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Jadwal dari database</span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Jadwal diperbarui otomatis</span>
                       </div>
                       <p className="mt-1.5 text-xs font-semibold text-[#b94e00]">Saldo sesi PT kamu: {entitlement.ptCredits} sesi</p>
                     </div>
@@ -477,7 +477,7 @@ function BookPTPage() {
                     </div>
                     {isLoadingSlots ? (
                       <div className="rounded-2xl border border-dashed border-[#dfe4e8] bg-[#f8fafb] px-4 py-8 text-center text-sm text-[#7b838a]">
-                        Memeriksa ketersediaan jadwal dari Supabase...
+                        Memeriksa ketersediaan jadwal...
                       </div>
                     ) : timeOptions.length > 0 ? (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

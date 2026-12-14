@@ -36,6 +36,14 @@ function Icon({ name, className = "h-5 w-5" }) {
   );
 }
 
+function formatTodayLabel(date = new Date()) {
+  return new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(date);
+}
+
 function formatMembershipExpiry(value) {
   if (!value) return "";
   const parsed = new Date(value);
@@ -54,6 +62,7 @@ function MemberDashboard() {
     ptCredits: 0,
     activeMembership: null,
   });
+  const [todayLabel, setTodayLabel] = useState(() => formatTodayLabel());
   const firstName = String(member?.name || "Member").split(/\s+/)[0] || "Member";
   const activeMembership = membership.activeMembership;
   const formattedExpiry = formatMembershipExpiry(activeMembership?.expiresAt);
@@ -88,6 +97,12 @@ function MemberDashboard() {
 
     const handleStorage = () => {
       setMember(readDemoMember());
+      setTodayLabel(formatTodayLabel());
+      refreshMembership();
+    };
+
+    const handleFocus = () => {
+      setTodayLabel(formatTodayLabel());
       refreshMembership();
     };
 
@@ -96,7 +111,7 @@ function MemberDashboard() {
     window.addEventListener(MEMBERSHIP_UPDATED_EVENT, refreshMembership);
     window.addEventListener("bugarhub-member-profile-updated", handleProfileUpdated);
     window.addEventListener("bugarhub-demo-member-updated", handleProfileUpdated);
-    window.addEventListener("focus", refreshMembership);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("storage", handleStorage);
 
     return () => {
@@ -105,7 +120,7 @@ function MemberDashboard() {
       window.removeEventListener(MEMBERSHIP_UPDATED_EVENT, refreshMembership);
       window.removeEventListener("bugarhub-member-profile-updated", handleProfileUpdated);
       window.removeEventListener("bugarhub-demo-member-updated", handleProfileUpdated);
-      window.removeEventListener("focus", refreshMembership);
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("storage", handleStorage);
     };
   }, []);
@@ -120,7 +135,7 @@ function MemberDashboard() {
           <div className="relative z-10 max-w-3xl lg:max-w-[68%] xl:max-w-[65%]">
             <p className="inline-flex items-center gap-2 rounded-full bg-white/85 px-4 py-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#f56600] sm:text-sm">
               <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b00]" />
-              Senin, 19 Oktober
+              {todayLabel}
             </p>
             <h1 className="mt-5 max-w-3xl text-3xl font-black leading-[1.08] tracking-tight sm:text-4xl lg:text-5xl xl:text-[3.5rem]">
               {`Halo, ${firstName}! Siap untuk latihan hari ini?`}
@@ -257,7 +272,7 @@ function MemberDashboard() {
         </section>
 
         <p className="mt-7 text-center text-xs leading-5 text-[#8b9197]">
-          Status membership tersambung ke Supabase. Ringkasan sesi PT pada kartu aktivitas masih berupa contoh tampilan; cek Jadwal Saya untuk data reservasi aktual.
+          Ringkasan sesi PT pada kartu aktivitas masih berupa contoh tampilan; cek Jadwal Saya untuk data reservasi aktual.
         </p>
       </div>
     </main>

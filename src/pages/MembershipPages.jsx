@@ -1498,7 +1498,7 @@ export function MembershipSuccessPage() {
     return (
       <MembershipShell compact>
         <div className="mx-auto max-w-[640px] py-16 text-center text-[#64748b]">
-          Memverifikasi pembayaran melalui Supabase...
+          Memverifikasi pembayaran...
         </div>
       </MembershipShell>
     );
@@ -1591,8 +1591,7 @@ export function MembershipSuccessPage() {
         </h1>
 
         <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#6f7b8b] sm:text-base">
-          Pembayaran telah diverifikasi oleh sistem BugarHub.
-          Data Membership dan PT Credits diambil dari Supabase.
+          Pembayaran telah diverifikasi oleh sistem BugarHub dan manfaat akunmu sudah aktif.
         </p>
 
         <section className="mt-7 rounded-2xl border border-[#e1e6eb] bg-white p-5 text-left sm:p-6">

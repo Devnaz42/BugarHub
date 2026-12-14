@@ -63,7 +63,7 @@ export default function MemberSettingsPage() {
             type: "error",
             text:
               (error.message ||
-                "Gagal mengambil preferensi dari Supabase.") +
+                "Gagal memuat preferensi akun.") +
               " Muat ulang halaman untuk mencoba lagi.",
           });
         }
@@ -147,7 +147,7 @@ export default function MemberSettingsPage() {
 
         {isLoading && (
           <div className="mt-6 rounded-xl border border-[#e5e7e9] bg-white p-5 text-sm text-[#737a80]">
-            Memuat preferensi dari Supabase...
+            Memuat preferensi akun...
           </div>
         )}
 
@@ -242,7 +242,7 @@ export default function MemberSettingsPage() {
         </section>
 
         <p className="mt-5 rounded-xl border border-[#f3d2bd] bg-[#fff8f3] px-4 py-3 text-xs leading-5 text-[#925b39]">
-          Preferensi tersimpan di akun Supabase-mu, jadi tetap sama setelah login ulang. Pengiriman notifikasi sungguhan belum diaktifkan.
+          Pengaturan notifikasi disimpan pada akunmu dan tetap berlaku saat login ulang. Pengiriman notifikasi otomatis belum diaktifkan.
         </p>
       </div>
     </main>
