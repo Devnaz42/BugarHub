@@ -8,6 +8,7 @@ import {
   fetchCurrentMemberSettings,
   saveCurrentMemberSettings,
 } from "../utils/memberSettingsSupabaseData";
+import { dispatchMemberSettingsUpdated } from "../utils/memberNotificationData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const paths = {
@@ -99,6 +100,7 @@ export default function MemberSettingsPage() {
       const saved = await saveCurrentMemberSettings(settings);
 
       setSettings(saved);
+      dispatchMemberSettingsUpdated(saved);
 
       setStatus({
         type: "success",
@@ -236,7 +238,7 @@ export default function MemberSettingsPage() {
         </section>
 
         <MemberNoticeCard tone="brand" icon="info" className="mt-5" compact>
-          Pengaturan notifikasi disimpan pada akunmu dan tetap berlaku saat login ulang. Pengiriman notifikasi otomatis belum diaktifkan.
+          Pengaturan notifikasi disimpan pada akunmu dan langsung mengatur pemberitahuan pada ikon lonceng di bagian atas halaman, termasuk pengingat H-1 jam sebelum kelas dimulai.
         </MemberNoticeCard>
       </div>
     </main>

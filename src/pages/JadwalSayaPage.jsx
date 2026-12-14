@@ -12,6 +12,7 @@ import {
   requestSupabasePTBookingCancellation,
 } from "../utils/jadwalSayaSupabaseData";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
+import { dispatchMemberScheduleUpdated } from "../utils/memberNotificationData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const paths = {
@@ -159,6 +160,7 @@ export default function JadwalSayaPage() {
     setClassNotice("");
     try {
       await cancelClassReservation(reservation.id);
+      dispatchMemberScheduleUpdated();
       await refreshClassData();
       setClassNotice("Reservasi kelas berhasil dibatalkan. Kuota kelas telah diperbarui.");
     } catch (error) {
@@ -190,6 +192,7 @@ export default function JadwalSayaPage() {
         bookingId: booking.id,
         reason,
       });
+      dispatchMemberScheduleUpdated();
 
       const [bookings, membershipData] = await Promise.all([
         fetchMemberPTBookings(),

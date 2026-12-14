@@ -10,6 +10,7 @@ import {
   fetchMemberClassReservations,
   fetchPublishedClasses,
 } from "../utils/classSupabaseData";
+import { dispatchMemberScheduleUpdated } from "../utils/memberNotificationData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {
@@ -259,6 +260,7 @@ function JadwalKelasPage() {
 
     try {
       await bookClass(selectedClass.id);
+      dispatchMemberScheduleUpdated();
       setReservationSaved(true);
 
       const reservationDateLabel = activeDate?.longLabel || new Intl.DateTimeFormat("id-ID", {

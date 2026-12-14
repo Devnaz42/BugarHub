@@ -9,6 +9,7 @@ import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
 import { supabase } from "../lib/supabaseClient";
 import PendingPaymentNotice from "./PendingPaymentNotice";
 import { MemberStatusPill } from "./MemberUi";
+import MemberNotificationBell from "./MemberNotificationBell";
 import { usePendingMembershipOrder } from "../hooks/usePendingMembershipOrder";
 
 const serviceItems = [
@@ -80,10 +81,12 @@ export default function MemberHeader() {
   const [member, setMember] = useState(readDemoMember);
   const [membershipStatus, setMembershipStatus] = useState("loading");
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileServicesOpen, setProfileServicesOpen] = useState(false);
   const [showContact, setShowContact] = useState(false);
 
+  const notifMenuRef = useRef(null);
   const profileMenuRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -234,6 +237,13 @@ export default function MemberHeader() {
   useEffect(() => {
     function handlePointerDown(event) {
       if (
+        notifMenuRef.current &&
+        !notifMenuRef.current.contains(event.target)
+      ) {
+        setNotifOpen(false);
+      }
+
+      if (
         profileMenuRef.current &&
         !profileMenuRef.current.contains(event.target)
       ) {
@@ -244,6 +254,7 @@ export default function MemberHeader() {
 
     function handleEscape(event) {
       if (event.key === "Escape") {
+        setNotifOpen(false);
         setProfileOpen(false);
         setProfileServicesOpen(false);
         setShowContact(false);
@@ -383,7 +394,22 @@ export default function MemberHeader() {
             </NavLink>
           </nav>
 
-          <div className="relative ml-auto shrink-0" ref={profileMenuRef}>
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <MemberNotificationBell
+              member={member}
+              pendingOrder={pendingOrder}
+              isOpen={notifOpen}
+              menuRef={notifMenuRef}
+              onToggle={() => {
+                setNotifOpen((open) => !open);
+                setProfileOpen(false);
+                setProfileServicesOpen(false);
+                setServicesOpen(false);
+              }}
+              onClose={() => setNotifOpen(false)}
+            />
+
+            <div className="relative shrink-0" ref={profileMenuRef}>
             <button
               type="button"
               aria-haspopup="menu"
@@ -392,6 +418,7 @@ export default function MemberHeader() {
               onClick={() => {
                 setProfileOpen((open) => !open);
                 setProfileServicesOpen(false);
+                setNotifOpen(false);
               }}
               className={`flex max-w-[230px] items-center gap-2 rounded-full border bg-white py-1.5 pl-1.5 pr-2.5 shadow-sm transition hover:border-[#ffc49e] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:gap-3 sm:py-2 sm:pl-2 sm:pr-3.5 ${profileOpen ? "border-[#ffc49e] ring-2 ring-[#ff6b00]/10" : "border-[#e6e7e8]"}`}
             >
@@ -555,6 +582,7 @@ export default function MemberHeader() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       </header>

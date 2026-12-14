@@ -5,6 +5,7 @@ import MemberHeader from "../components/MemberHeader";
 import SocialIcon from "../components/SocialIcon";
 import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
+import { dispatchMemberScheduleUpdated } from "../utils/memberNotificationData";
 import {
   createSupabasePTBooking,
   fetchActiveTrainers,
@@ -239,6 +240,7 @@ function BookPTPage() {
       });
 
       setConfirmedBooking(booking);
+      dispatchMemberScheduleUpdated();
       setBookingMessage(
         `Booking berhasil dikonfirmasi untuk ${selectedCoach.name}. Satu sesi PT telah digunakan.`
       );
