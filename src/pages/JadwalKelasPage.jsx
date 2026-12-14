@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
 import SocialIcon from "../components/SocialIcon";
-import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
+import { MemberBadgeChip, MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
 import { supabase } from "../lib/supabaseClient";
 import {
   bookClass,
@@ -382,17 +382,18 @@ function JadwalKelasPage() {
                     <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{classItem.name}</h2>
                     <p className="mt-1 text-sm text-[#737a80] sm:text-base">{classItem.studio}<span className="mx-1">·</span>{classItem.floor}</p>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-[#737a80]">{classItem.description}</p>
-                    <p className={`mt-3 inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-bold sm:text-sm ${
-                      classItem.statusType === "full"
-                        ? "border-[#e5e7eb] bg-[#f3f4f6] text-[#6b7280]"
-                        : classItem.statusType === "limited"
-                          ? "border-[#fed7aa] bg-[#fff7ed] text-[#c2410c]"
-                          : classItem.statusType === "joined"
-                            ? "border-[#191c1e] bg-[#191c1e] text-white"
-                            : "border-[#ffd8bd] bg-[#fff4ec] text-[#d45300]"
-                    }`}>
-                      {classItem.status}{classItem.statusType !== "joined" ? ` · ${classItem.reservableSeats} tempat tersedia` : ""}
-                    </p>
+                    <div className="mt-3">
+                      <MemberStatusPill
+                        tone={
+                          classItem.statusType === "full"
+                            ? "muted"
+                            : classItem.statusType === "joined"
+                              ? "active"
+                              : "brand"
+                        }
+                        label={`${classItem.status}${classItem.statusType !== "joined" ? ` · ${classItem.reservableSeats} tempat tersedia` : ""}`}
+                      />
+                    </div>
                   </div>
                 </div>
 

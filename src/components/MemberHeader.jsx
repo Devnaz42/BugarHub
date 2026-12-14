@@ -8,6 +8,7 @@ import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
 import { supabase } from "../lib/supabaseClient";
 import PendingPaymentNotice from "./PendingPaymentNotice";
+import { MemberStatusPill } from "./MemberUi";
 import { usePendingMembershipOrder } from "../hooks/usePendingMembershipOrder";
 
 const serviceItems = [
@@ -410,17 +411,27 @@ export default function MemberHeader() {
                       <p className="mt-1 break-all text-xs leading-5 text-[#7a8085] sm:text-sm">{member.email || "Email belum diatur"}</p>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${membershipStatus === "active" ? "bg-emerald-50 text-emerald-700" : membershipStatus === "inactive" ? "bg-amber-50 text-amber-800" : "bg-[#fff0e5] text-[#f56600]"}`}>
-                          {membershipStatus === "active"
-                            ? "Membership Aktif"
-                            : membershipStatus === "inactive"
-                              ? "Membership Nonaktif"
-                              : membershipStatus === "loading"
-                                ? "Memuat Membership..."
-                                : "Member"}
-                        </span>
+                        <MemberStatusPill
+                          icon={membershipStatus === "active" ? "bolt" : undefined}
+                          tone={
+                            membershipStatus === "active"
+                              ? "active"
+                              : membershipStatus === "inactive"
+                                ? "muted"
+                                : "brand"
+                          }
+                          label={
+                            membershipStatus === "active"
+                              ? "Membership Aktif"
+                              : membershipStatus === "inactive"
+                                ? "Membership Nonaktif"
+                                : membershipStatus === "loading"
+                                  ? "Memuat Membership..."
+                                  : "Member"
+                          }
+                        />
 
-                        <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#f56600] transition hover:underline">
+                        <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#191c1e] underline decoration-[#d1d5db] underline-offset-4 transition hover:text-[#ff6b00] hover:decoration-[#ff6b00]">
                           <SmallIcon name="edit" className="h-3.5 w-3.5" />
                           Edit Profile
                         </Link>

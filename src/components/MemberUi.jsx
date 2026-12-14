@@ -46,7 +46,7 @@ function UiIcon({ name, className = "h-4 w-4" }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="2.1"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
@@ -59,21 +59,21 @@ function UiIcon({ name, className = "h-4 w-4" }) {
 
 const badgeTones = {
   brand: {
-    shell: "border-[#e6e8eb] bg-white text-[#202326]",
-    iconBox: "bg-[#fff1e6] text-[#ff6b00]",
+    shell: "bg-white text-[#191c1e] border border-[#eceeef] shadow-[0_2px_10px_rgba(16,24,40,0.03)]",
+    iconBox: "bg-[#f4f5f7] text-[#ff6b00]",
   },
   dark: {
-    shell: "border-[#2a2f34] bg-[#191c1e] text-white",
-    iconBox: "bg-[#ff6b00] text-white",
+    shell: "bg-[#191c1e] text-white border border-transparent",
+    iconBox: "bg-white/10 text-[#ff6b00]",
   },
   muted: {
-    shell: "border-[#e6e8eb] bg-white text-[#4b5359]",
-    iconBox: "bg-[#f3f4f6] text-[#697077]",
+    shell: "bg-[#f3f4f6] text-[#525860] border border-transparent",
+    iconBox: "bg-white text-[#737a80]",
   },
 };
 
 /**
- * Modern icon chip aligned with BugarHub's white/charcoal/orange visual language.
+ * Bento Minimal info chip (white surface, subtle neutral icon circle).
  */
 export function MemberBadgeChip({
   icon = "clock",
@@ -85,38 +85,98 @@ export function MemberBadgeChip({
 
   return (
     <div
-      className={`inline-flex shrink-0 items-center gap-2.5 self-start rounded-xl border px-3.5 py-2 text-xs font-bold shadow-[0_2px_10px_rgba(16,24,40,0.04)] sm:text-sm md:self-auto ${styles.shell} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-2 self-start rounded-full px-3 py-1.5 text-xs font-semibold sm:text-sm md:self-auto ${styles.shell} ${className}`}
     >
       <span
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${styles.iconBox}`}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${styles.iconBox}`}
       >
-        <UiIcon name={icon} className="h-4 w-4" />
+        <UiIcon name={icon} className="h-3.5 w-3.5" />
       </span>
       <span>{label}</span>
     </div>
   );
 }
 
+const statusPillTones = {
+  active: {
+    shell: "bg-gradient-to-r from-[#ff6b00] to-[#f25c00] text-white shadow-[0_2px_10px_rgba(255,107,0,0.28)]",
+    icon: "check",
+    iconClass: "text-white",
+  },
+  darkActive: {
+    shell: "bg-[#ff6b00] text-white shadow-[0_2px_10px_rgba(255,107,0,0.3)]",
+    icon: null,
+    iconClass: "",
+  },
+  brand: {
+    shell: "bg-[#191c1e] text-white",
+    icon: "clock",
+    iconClass: "text-[#ff6b00]",
+  },
+  muted: {
+    shell: "bg-[#eef0f3] text-[#697077]",
+    icon: null,
+    iconClass: "",
+  },
+  darkMuted: {
+    shell: "bg-white/10 text-white/80",
+    icon: null,
+    iconClass: "",
+  },
+};
+
+/**
+ * BugarHub Orange Focus status pill: high-contrast brand pill so active state captures focus immediately.
+ */
+export function MemberStatusPill({
+  label,
+  tone = "active",
+  size = "sm",
+  icon = undefined,
+  showDot = true,
+  className = "",
+}) {
+  const styles = statusPillTones[tone] || statusPillTones.active;
+  const resolvedIcon = icon !== undefined ? icon : styles.icon;
+  const sizeClass =
+    size === "xs"
+      ? "px-2.5 py-0.5 text-[11px]"
+      : size === "md"
+        ? "px-3 py-1.5 text-xs sm:text-sm"
+        : "px-3 py-1 text-xs";
+
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full font-semibold ${sizeClass} ${styles.shell} ${className}`}
+    >
+      {showDot && resolvedIcon && (
+        <UiIcon name={resolvedIcon} className={`h-3.5 w-3.5 shrink-0 ${styles.iconClass}`} />
+      )}
+      {label}
+    </span>
+  );
+}
+
 const noticeTones = {
   brand: {
-    card: "border-[#e6e8eb] border-l-4 border-l-[#ff6b00] bg-white text-[#202326]",
-    iconBox: "bg-[#fff1e6] text-[#ff6b00]",
-    defaultIcon: "info",
+    card: "bg-white border border-[#eceeef] text-[#191c1e] shadow-[0_2px_10px_rgba(16,24,40,0.03)]",
+    iconBox: "bg-[#f4f5f7] text-[#ff6b00]",
+    defaultIcon: "clock",
   },
   success: {
-    card: "border-[#e6e8eb] border-l-4 border-l-[#191c1e] bg-white text-[#202326]",
-    iconBox: "bg-[#191c1e] text-[#ff6b00]",
+    card: "bg-white border border-[#eceeef] text-[#191c1e] shadow-[0_2px_10px_rgba(16,24,40,0.03)]",
+    iconBox: "bg-[#f4f5f7] text-[#ff6b00]",
     defaultIcon: "check",
   },
   danger: {
-    card: "border-[#f3d2d5] border-l-4 border-l-[#e5484d] bg-white text-[#202326]",
-    iconBox: "bg-[#fff0f1] text-[#d92d20]",
+    card: "bg-white border border-[#f2dede] text-[#191c1e] shadow-[0_2px_10px_rgba(16,24,40,0.03)]",
+    iconBox: "bg-[#fef2f2] text-[#dc2626]",
     defaultIcon: "alert",
   },
 };
 
 /**
- * Modern notice/alert card replacing legacy flat pastel full-width bars.
+ * Bento Minimal calm notification card without heavy borders or gradients.
  */
 export function MemberNoticeCard({
   tone = "brand",
@@ -135,22 +195,22 @@ export function MemberNoticeCard({
   return (
     <div
       role={role}
-      className={`flex items-start gap-3 rounded-2xl border shadow-[0_4px_16px_rgba(16,24,40,0.04)] ${compact ? "p-3.5" : "p-4 sm:px-5"} ${styles.card} ${className}`}
+      className={`flex items-start gap-3.5 rounded-2xl ${compact ? "p-3.5" : "p-4 sm:px-5 sm:py-4"} ${styles.card} ${className}`}
     >
       <span
-        className={`flex shrink-0 items-center justify-center rounded-xl ${compact ? "h-8 w-8" : "h-9 w-9"} ${styles.iconBox}`}
+        className={`flex shrink-0 items-center justify-center rounded-full ${compact ? "h-8 w-8" : "h-9 w-9"} ${styles.iconBox}`}
       >
-        <UiIcon name={resolvedIcon} className={compact ? "h-4 w-4" : "h-[18px] w-[18px]"} />
+        <UiIcon name={resolvedIcon} className="h-4 w-4" />
       </span>
 
       <div className="min-w-0 flex-1 text-left">
         {title && (
-          <p className={`font-extrabold text-[#202326] ${compact ? "text-xs" : "text-sm"}`}>
+          <p className={`font-bold text-[#191c1e] ${compact ? "text-xs" : "text-sm"}`}>
             {title}
           </p>
         )}
         {children && (
-          <div className={`leading-6 text-[#555d65] ${title ? "mt-0.5" : ""} ${compact ? "text-xs" : "text-sm"}`}>
+          <div className={`leading-6 text-[#697077] ${title ? "mt-0.5" : ""} ${compact ? "text-xs" : "text-sm"}`}>
             {children}
           </div>
         )}
@@ -162,9 +222,9 @@ export function MemberNoticeCard({
           type="button"
           onClick={onDismiss}
           aria-label="Tutup pemberitahuan"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#7b838b] transition hover:bg-[#f3f4f6] hover:text-[#202326]"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f4f5f7] text-[#697077] transition hover:bg-[#e7e9ec] hover:text-[#191c1e]"
         >
-          <UiIcon name="close" className="h-4 w-4" />
+          <UiIcon name="close" className="h-3.5 w-3.5" />
         </button>
       )}
     </div>

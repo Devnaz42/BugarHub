@@ -405,18 +405,18 @@ function BookPTPage() {
 
             {bookingSuccess ? (
               <div className="overflow-y-auto p-5 sm:p-7">
-                <div className="rounded-2xl border border-[#e6e8eb] border-l-4 border-l-[#ff6b00] bg-white p-5 shadow-sm sm:p-6">
+                <div className="rounded-2xl border border-[#eceeef] bg-white p-5 shadow-[0_2px_10px_rgba(16,24,40,0.03)] sm:p-6">
                   <div className="flex items-start gap-3.5">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff1e6] text-xl font-black text-[#ff6b00]">✓</span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f4f5f7] text-lg font-bold text-[#ff6b00]">✓</span>
                     <div>
-                      <p className="text-lg font-black text-[#202326]">Sesi berhasil dijadwalkan</p>
-                      <p className="mt-1 text-sm leading-6 text-[#555d65]">{bookingMessage}</p>
-                      {confirmedBooking && <p className="mt-2 inline-flex rounded-lg bg-[#f6f7f8] px-3 py-1.5 text-sm font-bold text-[#202326]">{formatLongDate(confirmedBooking.date)} · {confirmedBooking.startTime}–{confirmedBooking.endTime}</p>}
+                      <p className="text-lg font-bold text-[#191c1e]">Sesi berhasil dijadwalkan</p>
+                      <p className="mt-1 text-sm leading-6 text-[#697077]">{bookingMessage}</p>
+                      {confirmedBooking && <p className="mt-2.5 inline-flex rounded-full bg-[#f4f5f7] px-3.5 py-1.5 text-xs font-semibold text-[#191c1e] sm:text-sm">{formatLongDate(confirmedBooking.date)} · {confirmedBooking.startTime}–{confirmedBooking.endTime}</p>}
                     </div>
                   </div>
                   <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <button type="button" onClick={closeBooking} className="min-h-11 rounded-full border border-[#e1e3e4] bg-white px-5 text-sm font-bold text-[#444b50] transition hover:bg-[#f6f7f8]">Tutup</button>
-                    <Link to="/jadwal-saya" onClick={closeBooking} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Lihat Jadwal Saya <Icon name="arrow" className="h-4 w-4" /></Link>
+                    <button type="button" onClick={closeBooking} className="min-h-11 rounded-full bg-[#f4f5f7] px-5 text-sm font-semibold text-[#525860] transition hover:bg-[#e7e9ec] hover:text-[#191c1e]">Tutup</button>
+                    <Link to="/jadwal-saya" onClick={closeBooking} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 text-sm font-bold text-white transition hover:bg-[#ed6100]">Lihat Jadwal Saya <Icon name="arrow" className="h-4 w-4" /></Link>
                   </div>
                 </div>
               </div>
@@ -436,7 +436,7 @@ function BookPTPage() {
                       <p className="mt-0.5 text-sm text-[#687078]">{selectedCoach.focus}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#687078] sm:text-sm">
                         <span className="inline-flex items-center gap-1.5 text-[#36404a]"><Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" /> {selectedCoach.rating == null ? "Belum ada rating" : Number(selectedCoach.rating).toFixed(1)}</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6e8eb] bg-white px-2.5 py-1 text-xs font-bold text-[#36404a]"><Icon name="clock" className="h-3.5 w-3.5 text-[#ff6b00]" />Jadwal diperbarui otomatis</span>
+                        <MemberBadgeChip icon="clock" label="Jadwal diperbarui otomatis" className="!py-1 !pl-1.5 !pr-3 !text-xs" />
                       </div>
                       <p className="mt-1.5 text-xs font-semibold text-[#b94e00]">Saldo sesi PT kamu: {entitlement.ptCredits} sesi</p>
                     </div>

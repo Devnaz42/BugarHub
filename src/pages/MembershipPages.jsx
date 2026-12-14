@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
 import Logo from "../components/Logo";
 import SocialIcon from "../components/SocialIcon";
-import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
+import { MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
 import { readDemoMember } from "../utils/demoData";
 import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import {
@@ -532,9 +532,10 @@ useEffect(() => {
           <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Pilih Paket &amp; Token PT</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#748092] sm:text-base">Atur akses gym dan saldo sesi Personal Trainer sesuai kebutuhan latihanmu.</p>
         </div>
-        <MemberBadgeChip
-          icon="shield"
-          tone={membershipActive ? "dark" : "brand"}
+        <MemberStatusPill
+          icon={membershipActive ? "shield" : undefined}
+          size="md"
+          tone={membershipActive ? "active" : "muted"}
           label={`Membership ${membershipActive ? "Aktif" : "Nonaktif"}`}
         />
       </div>

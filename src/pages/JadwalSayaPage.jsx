@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
-import { MemberNoticeCard } from "../components/MemberUi";
+import { MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
 import {
   cancelClassReservation,
   fetchMemberClassReservations,
@@ -288,21 +288,28 @@ export default function JadwalSayaPage() {
             <div className="mt-4 rounded-xl border border-dashed border-[#dedfdf] bg-[#fcfcfb] px-4 py-8 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]"><Icon name="dumbbell" /></div><p className="mt-3 text-sm font-bold text-[#34383b]">Belum ada booking PT</p><p className="mt-1 text-xs text-[#737a80]">Booking yang berhasil dibuat akan langsung muncul di sini.</p></div>
           ) : (
             <div className="mt-4 space-y-3">{ptBookings.map((booking) => {
-              const statusClass = booking.status === "confirmed" ? "bg-emerald-50 text-emerald-700" : booking.status === "requested" ? "bg-blue-50 text-blue-700" : booking.status === "cancellation_requested" ? "bg-amber-50 text-amber-700" : booking.status === "completed" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600";
+              const statusTone =
+                booking.status === "confirmed"
+                  ? "active"
+                  : booking.status === "requested" || booking.status === "cancellation_requested"
+                    ? "brand"
+                    : booking.status === "completed"
+                      ? "darkMuted"
+                      : "muted";
               return <article key={booking.id} className="grid gap-3 rounded-xl border border-[#e7e9eb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div>
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[#263346]">{booking.type}</h3>{booking.status !== "confirmed" && <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>{statusLabels[booking.status] || booking.status}</span>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[#263346]">{booking.type}</h3>{booking.status !== "confirmed" && <MemberStatusPill size="xs" tone={statusTone} label={statusLabels[booking.status] || booking.status} />}</div>
                   <p className="mt-1 text-xs text-[#8a97aa]">{booking.id} · {booking.trainerName || "PT/Coach"}</p>
                   <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{formatLongDate(booking.date)}</p>
                   <p className="mt-1 flex items-center gap-2 text-sm text-[#737a80]"><Icon name="clock" className="h-4 w-4" />{booking.startTime}–{booking.endTime}</p>
                   <p className="mt-1 text-xs text-[#737a80]">Lokasi: {booking.room || "Area Gym BugarHub"}</p>
-                  {booking.cancellationReason && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">Alasan pembatalan: {booking.cancellationReason}</p>}
-                  {booking.ptCreditRefunded && <p className="mt-2 text-xs font-bold text-emerald-700">Sesi PT telah dikembalikan ke saldo.</p>}
+                  {booking.cancellationReason && <p className="mt-2 rounded-xl bg-[#f5f6f8] px-3.5 py-2 text-xs leading-5 text-[#525860]">Alasan pembatalan: {booking.cancellationReason}</p>}
+                  {booking.ptCreditRefunded && <p className="mt-2 text-xs font-semibold text-[#191c1e]">Sesi PT telah dikembalikan ke saldo.</p>}
                 </div>
                 <div className="flex flex-col items-start gap-2 sm:items-end">
                   {booking.status === "confirmed" && <button type="button" onClick={() => openPTCancellation(booking)} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e1e3e4] px-4 py-2 text-xs font-bold text-[#697077] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Icon name="close" className="h-4 w-4" />Ajukan pembatalan</button>}
-                  {booking.status === "cancellation_requested" && <span className="text-xs font-semibold text-amber-700">Menunggu persetujuan Admin</span>}
-                  {booking.status === "declined" && <span className="text-xs font-semibold text-slate-600">Permintaan booking ditolak</span>}
+                  {booking.status === "cancellation_requested" && <span className="text-xs font-semibold text-[#b85000]">Menunggu persetujuan Admin</span>}
+                  {booking.status === "declined" && <span className="text-xs font-semibold text-[#5a6268]">Permintaan booking ditolak</span>}
                 </div>
               </article>;
             })}</div>
@@ -356,14 +363,17 @@ export default function JadwalSayaPage() {
             <div className="mt-4 space-y-3">{classReservations.map((reservation) => {
               const isJoined = reservation.status === "joined";
               const canCancel = isJoined && reservation.hasClassDetails && reservation.dateISO >= getLocalDateISO() && !["cancelled", "completed"].includes(reservation.classStatus);
-              const statusStyle = isJoined ? "bg-[#e8f7f0] text-[#168557]" : "bg-slate-100 text-slate-600";
               return <article key={reservation.id} className="grid gap-4 rounded-xl border border-[#e7e9eb] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div className="flex items-start gap-4">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600] sm:h-14 sm:w-14"><Icon name="dumbbell" className="h-6 w-6 sm:h-7 sm:w-7" /></div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-lg font-black sm:text-xl">{reservation.className}</h3>
-                      <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${statusStyle}`}>{isJoined ? "Dipesan" : "Dibatalkan"}</span>
+                      <MemberStatusPill
+                        tone={isJoined ? "active" : "muted"}
+                        size="sm"
+                        label={isJoined ? "Dipesan" : "Dibatalkan"}
+                      />
                     </div>
                     <p className="mt-1 text-xs text-[#8a97aa]">{reservation.trainerName || (reservation.hasClassDetails ? "Trainer BugarHub" : "Detail kelas tidak tersedia")}</p>
                     <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#454b50]"><Icon name="calendar" className="h-4 w-4 text-[#f56600]" />{reservation.dateLabel}</p>

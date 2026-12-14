@@ -7,6 +7,7 @@ import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import { MEMBERSHIP_UPDATED_EVENT } from "../utils/membershipPurchaseData";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import PendingPaymentNotice from "../components/PendingPaymentNotice";
+import { MemberStatusPill } from "../components/MemberUi";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {
@@ -170,51 +171,51 @@ function MemberDashboard() {
         </div>
 
         {membership.membershipStatus === "active" ? (
-        <section className="grid gap-5 lg:grid-cols-2 xl:gap-6" aria-label="Member activity summary">
-          <article className="rounded-[26px] border border-[#e5e7e9] bg-white p-5 shadow-sm sm:p-7">
-            <div className="flex flex-wrap items-start justify-between gap-4">
+          <section className="grid gap-5 lg:grid-cols-2 xl:gap-6" aria-label="Member activity summary">
+            <article className="rounded-[26px] border border-[#e5e7e9] bg-white p-5 shadow-sm sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00] sm:h-16 sm:w-16">
+                    <Icon name="calendar" className="h-7 w-7 sm:h-8 sm:w-8" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#8a9096]">Sesi PT berikutnya</p>
+                    <h3 className="mt-1 text-lg font-extrabold sm:text-xl">Upper Body Strength</h3>
+                    <p className="mt-1 text-sm text-[#737a80] sm:text-base">Latihan bersama personal trainer</p>
+                  </div>
+                </div>
+                <MemberStatusPill label="Terjadwal" tone="active" size="md" />
+              </div>
+              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-[#eceeef] pt-5 text-sm font-semibold text-[#454b50] sm:text-base">
+                <span className="inline-flex items-center gap-2"><Icon name="clock" className="h-5 w-5 text-[#7b8288]" />18.30 WITA</span>
+                <span className="hidden h-6 w-px bg-[#e4e6e7] sm:block" />
+                <span className="inline-flex items-center gap-2"><Icon name="user" className="h-5 w-5 text-[#7b8288]" />Coach Rizky</span>
+                <Link to="/book-pt" aria-label="Open personal trainer booking" className="ml-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#ff6b00] text-white transition hover:bg-[#e85c00] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25">
+                  <Icon name="arrow" className="h-5 w-5" />
+                </Link>
+              </div>
+            </article>
+
+            <article className="rounded-[26px] border border-[#e5e7e9] bg-white p-5 shadow-sm sm:p-7">
               <div className="flex items-start gap-4">
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00] sm:h-16 sm:w-16">
-                  <Icon name="calendar" className="h-7 w-7 sm:h-8 sm:w-8" />
+                  <Icon name="dumbbell" className="h-7 w-7 sm:h-8 sm:w-8" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#8a9096]">Sesi PT berikutnya</p>
-                  <h3 className="mt-1 text-lg font-extrabold sm:text-xl">Upper Body Strength</h3>
-                  <p className="mt-1 text-sm text-[#737a80] sm:text-base">Latihan bersama personal trainer</p>
+                  <h3 className="text-lg font-extrabold sm:text-xl">Akses cepat</h3>
+                  <p className="mt-1 text-sm text-[#737a80] sm:text-base">Pilih layanan untuk aktivitas berikutnya.</p>
                 </div>
               </div>
-              <span className="rounded-full bg-[#e8f7f0] px-3.5 py-2 text-sm font-bold text-[#14965e]">Terjadwal</span>
-            </div>
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-[#eceeef] pt-5 text-sm font-semibold text-[#454b50] sm:text-base">
-              <span className="inline-flex items-center gap-2"><Icon name="clock" className="h-5 w-5 text-[#7b8288]" />18.30 WITA</span>
-              <span className="hidden h-6 w-px bg-[#e4e6e7] sm:block" />
-              <span className="inline-flex items-center gap-2"><Icon name="user" className="h-5 w-5 text-[#7b8288]" />Coach Rizky</span>
-              <Link to="/book-pt" aria-label="Open personal trainer booking" className="ml-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#ff6b00] text-white transition hover:bg-[#e85c00] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25">
-                <Icon name="arrow" className="h-5 w-5" />
-              </Link>
-            </div>
-          </article>
-
-          <article className="rounded-[26px] border border-[#e5e7e9] bg-white p-5 shadow-sm sm:p-7">
-            <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00] sm:h-16 sm:w-16">
-                <Icon name="dumbbell" className="h-7 w-7 sm:h-8 sm:w-8" />
+              <div className="mt-5 space-y-3 border-t border-[#eceeef] pt-4">
+                <Link to="/book-pt" className="flex items-center justify-between rounded-xl border border-[#eceeef] px-4 py-3 text-sm font-bold text-[#343b40] transition hover:border-[#ffc49e] hover:bg-[#fff8f3] hover:text-[#f56600]">
+                  <span className="inline-flex items-center gap-3"><Icon name="user" className="h-5 w-5 text-[#ff6b00]" />Booking Personal Trainer</span><Icon name="chevron" className="h-4 w-4" />
+                </Link>
+                <Link to="/jadwal" className="flex items-center justify-between rounded-xl border border-[#eceeef] px-4 py-3 text-sm font-bold text-[#343b40] transition hover:border-[#ffc49e] hover:bg-[#fff8f3] hover:text-[#f56600]">
+                  <span className="inline-flex items-center gap-3"><Icon name="calendar" className="h-5 w-5 text-[#ff6b00]" />Jadwal Kelas</span><Icon name="chevron" className="h-4 w-4" />
+                </Link>
               </div>
-              <div>
-                <h3 className="text-lg font-extrabold sm:text-xl">Akses cepat</h3>
-                <p className="mt-1 text-sm text-[#737a80] sm:text-base">Pilih layanan untuk aktivitas berikutnya.</p>
-              </div>
-            </div>
-            <div className="mt-5 space-y-3 border-t border-[#eceeef] pt-4">
-              <Link to="/book-pt" className="flex items-center justify-between rounded-xl border border-[#eceeef] px-4 py-3 text-sm font-bold text-[#343b40] transition hover:border-[#ffc49e] hover:bg-[#fff8f3] hover:text-[#f56600]">
-                <span className="inline-flex items-center gap-3"><Icon name="user" className="h-5 w-5 text-[#ff6b00]" />Booking Personal Trainer</span><Icon name="chevron" className="h-4 w-4" />
-              </Link>
-              <Link to="/jadwal" className="flex items-center justify-between rounded-xl border border-[#eceeef] px-4 py-3 text-sm font-bold text-[#343b40] transition hover:border-[#ffc49e] hover:bg-[#fff8f3] hover:text-[#f56600]">
-                <span className="inline-flex items-center gap-3"><Icon name="calendar" className="h-5 w-5 text-[#ff6b00]" />Jadwal Kelas</span><Icon name="chevron" className="h-4 w-4" />
-              </Link>
-            </div>
-          </article>
-        </section>
+            </article>
+          </section>
         ) : (
           <section className="grid gap-5 lg:grid-cols-2 xl:gap-6" aria-label="Membership access information">
             <article className="rounded-[26px] border border-[#f2d9c7] bg-white p-5 shadow-sm sm:p-7">
@@ -254,15 +255,24 @@ function MemberDashboard() {
               </p>
             </div>
           </div>
-          <div className="flex items-center justify-between gap-4 sm:justify-end">
-            <span className={`rounded-full px-4 py-2 text-sm font-bold ${membership.membershipStatus === "active" ? "bg-[#103e2e] text-[#6be0ae]" : membership.membershipStatus === "loading" ? "bg-white/10 text-white/80" : "bg-[#5b2b16] text-[#ffd2b7]"}`}>
-              {membership.membershipStatus === "loading"
-                ? "Memuat..."
-                : membership.membershipStatus === "active"
-                  ? "Aktif"
-                  : "Nonaktif"}
-            </span>
-            <Link to="/membership" className="inline-flex items-center gap-2 rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white/90 transition hover:border-[#ff6b00] hover:bg-white/5">
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <MemberStatusPill
+              tone={
+                membership.membershipStatus === "active"
+                  ? "darkActive"
+                  : "darkMuted"
+              }
+              size="md"
+              showDot={false}
+              label={
+                membership.membershipStatus === "loading"
+                  ? "Memuat..."
+                  : membership.membershipStatus === "active"
+                    ? "Aktif"
+                    : "Nonaktif"
+              }
+            />
+            <Link to="/membership" className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20 sm:text-sm">
               {membership.membershipStatus === "active" ? "Detail membership" : "Lihat Paket Membership"} <Icon name="arrow" className="h-4 w-4" />
             </Link>
           </div>
@@ -271,7 +281,7 @@ function MemberDashboard() {
         <p className="mt-7 text-center text-xs leading-5 text-[#8b9197]">
           Ringkasan sesi PT pada kartu aktivitas masih berupa contoh tampilan; cek Jadwal Saya untuk data reservasi aktual.
         </p>
-      </div>
+      </div >
     </main>
   );
 }
