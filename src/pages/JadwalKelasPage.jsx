@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
+import SocialIcon from "../components/SocialIcon";
+import { MemberBadgeChip, MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
 import { supabase } from "../lib/supabaseClient";
 import {
   bookClass,
   fetchMemberClassReservations,
   fetchPublishedClasses,
 } from "../utils/classSupabaseData";
+import { dispatchMemberScheduleUpdated } from "../utils/memberNotificationData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {
@@ -23,6 +26,7 @@ function Icon({ name, className = "h-5 w-5" }) {
 
   const shapes = {
     arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
+    arrowUpRight: <path d="M7 17 17 7M8 7h9v9" />,
     chevron: <path d="m9 5 7 7-7 7" />,
     calendar: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.2" /><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17" /></>,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>,
@@ -193,7 +197,7 @@ function JadwalKelasPage() {
         setLoadError("");
       } catch (error) {
         if (!isMounted) return;
-        setLoadError(error.message || "Gagal mengambil jadwal kelas dari Supabase.");
+        setLoadError(error.message || "Gagal memuat jadwal kelas.");
       } finally {
         if (isMounted && showLoading) setLoading(false);
       }
@@ -256,6 +260,7 @@ function JadwalKelasPage() {
 
     try {
       await bookClass(selectedClass.id);
+      dispatchMemberScheduleUpdated();
       setReservationSaved(true);
 
       const reservationDateLabel = activeDate?.longLabel || new Intl.DateTimeFormat("id-ID", {
@@ -308,10 +313,7 @@ function JadwalKelasPage() {
             </p>
           </div>
           {activeDate && (
-            <div className="flex shrink-0 items-center gap-2 self-start rounded-full border border-[#f2d9c7] bg-[#fff5ed] px-4 py-2.5 text-sm font-semibold text-[#b94e00] md:self-auto">
-              <Icon name="calendar" className="h-4 w-4" />
-              {activeDate.longLabel}
-            </div>
+            <MemberBadgeChip icon="calendar" label={activeDate.longLabel} />
           )}
         </section>
 
@@ -341,16 +343,21 @@ function JadwalKelasPage() {
         <section className="mt-6 space-y-4 sm:mt-7 sm:space-y-5" aria-label="Daftar kelas">
           {loading ? (
             <div className="rounded-[26px] border border-[#e4e5e5] bg-white px-5 py-12 text-center text-sm font-semibold text-[#737a80]">
-              Memuat jadwal kelas dari Supabase...
+              Memuat jadwal kelas...
             </div>
           ) : loadError ? (
-            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm leading-6 text-red-700">
-              <p className="font-bold">Jadwal kelas gagal dimuat.</p>
-              <p className="mt-1">{loadError}</p>
-              <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-full border border-red-300 px-4 py-2 font-bold transition hover:bg-red-100">
-                Muat ulang halaman
-              </button>
-            </div>
+            <MemberNoticeCard
+              tone="danger"
+              role="alert"
+              title="Jadwal kelas gagal dimuat."
+              action={
+                <button type="button" onClick={() => window.location.reload()} className="rounded-full border border-[#e6e8eb] bg-white px-4 py-2 text-xs font-bold text-[#202326] transition hover:border-[#ff6b00] hover:text-[#f56600]">
+                  Muat ulang halaman
+                </button>
+              }
+            >
+              {loadError}
+            </MemberNoticeCard>
           ) : visibleClasses.length === 0 ? (
             <div className="rounded-[26px] border border-dashed border-[#dfe2e2] bg-white px-5 py-12 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fff0e5] text-[#ff6b00]">
@@ -377,10 +384,18 @@ function JadwalKelasPage() {
                     <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{classItem.name}</h2>
                     <p className="mt-1 text-sm text-[#737a80] sm:text-base">{classItem.studio}<span className="mx-1">·</span>{classItem.floor}</p>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-[#737a80]">{classItem.description}</p>
-                    <p className={`mt-3 inline-flex items-center gap-2 text-sm font-semibold sm:text-base ${classItem.statusType === "full" ? "text-[#c43c3c]" : classItem.statusType === "limited" ? "text-[#d58a00]" : classItem.statusType === "joined" ? "text-[#3975b8]" : "text-[#15966a]"}`}>
-                      <span className={`h-2.5 w-2.5 rounded-full ${classItem.statusType === "full" ? "bg-[#dc4545]" : classItem.statusType === "limited" ? "bg-[#e5a000]" : classItem.statusType === "joined" ? "bg-[#3975b8]" : "bg-[#19a875]"}`} />
-                      {classItem.status}{classItem.statusType !== "joined" ? ` · ${classItem.reservableSeats} tempat tersedia` : ""}
-                    </p>
+                    <div className="mt-3">
+                      <MemberStatusPill
+                        tone={
+                          classItem.statusType === "full"
+                            ? "muted"
+                            : classItem.statusType === "joined"
+                              ? "active"
+                              : "brand"
+                        }
+                        label={`${classItem.status}${classItem.statusType !== "joined" ? ` · ${classItem.reservableSeats} tempat tersedia` : ""}`}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -413,13 +428,13 @@ function JadwalKelasPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             {[
-              ["WhatsApp", "◉"],
-              ["Instagram", "◎"],
-              ["TikTok", "♪"],
-              ["YouTube", "▷"],
-            ].map(([label, symbol]) => (
+              ["WhatsApp", "whatsapp"],
+              ["Instagram", "instagram"],
+              ["TikTok", "tiktok"],
+              ["YouTube", "youtube"],
+            ].map(([label, iconKey]) => (
               <a key={label} href="#contact" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-bold transition hover:border-[#ff6b00]/60 hover:bg-white/10 sm:text-base">
-                <span className="font-black text-[#ff6b00]">{symbol}</span>{label}<span className="ml-auto text-white/45">↗</span>
+                <SocialIcon name={iconKey} className="h-4 w-4 shrink-0 text-[#ff6b00]" />{label}<Icon name="arrowUpRight" className="ml-auto h-4 w-4 text-white/45" />
               </a>
             ))}
           </div>
@@ -451,7 +466,15 @@ function JadwalKelasPage() {
               <div className="mt-2 text-sm text-[#737a80]">Sisa kapasitas: <span className="font-bold text-[#202326]">{selectedClass.reservableSeats} dari {selectedClass.capacity} tempat</span></div>
             </div>
 
-            {reservationMessage && <div role="status" className={`mt-4 rounded-xl border p-3.5 text-sm leading-6 ${reservationSaved ? "border-[#bfe8d4] bg-[#effbf5] text-[#16764d]" : "border-[#ffd0ae] bg-[#fff5ed] text-[#9d4300]"}`}>{reservationMessage}</div>}
+            {reservationMessage && (
+              <MemberNoticeCard
+                tone={reservationSaved ? "success" : "brand"}
+                className="mt-4"
+                compact
+              >
+                {reservationMessage}
+              </MemberNoticeCard>
+            )}
             <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button type="button" onClick={closeReservation} disabled={bookingLoading} className="rounded-full border border-[#e1e3e4] px-5 py-3 text-sm font-bold text-[#444b50] transition hover:bg-[#f7f7f5] disabled:cursor-not-allowed disabled:opacity-50">Tutup</button>
               {reservationSaved ? (

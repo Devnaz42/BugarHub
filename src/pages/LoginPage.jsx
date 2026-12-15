@@ -179,7 +179,7 @@ async function handleSubmit(event) {
 
     if (profileError || !profile) {
       await supabase.auth.signOut();
-      throw new Error("Profil pengguna tidak ditemukan di database.");
+      throw new Error("Profil pengguna tidak ditemukan.");
     }
 
     // 3. Pastikan akun yang login adalah Member

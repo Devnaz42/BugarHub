@@ -157,7 +157,7 @@ export default function MembershipRequiredRoute({ children }) {
             Membership Belum Aktif
           </h2>
           <p className="mx-auto mt-2 max-w-[340px] text-sm leading-6 text-[#737980]">
-            Aktifkan membership untuk menggunakan layanan Book PT, Jadwal Kelas, dan Latihan. Kamu tetap dapat melihat riwayat di halaman Jadwal Saya.
+            Aktifkan membership untuk menggunakan layanan Book PT dan Jadwal Kelas. Kamu tetap dapat melihat riwayat di halaman Jadwal Saya.
           </p>
           <Link
             to="/membership"

@@ -107,7 +107,7 @@ export async function saveCurrentMemberSettings(settings) {
 
   if (!data) {
     throw new Error(
-      "Preferensi tidak berhasil disimpan. Periksa konfigurasi RLS user_settings."
+      "Preferensi tidak berhasil disimpan. Silakan coba lagi."
     );
   }
 
