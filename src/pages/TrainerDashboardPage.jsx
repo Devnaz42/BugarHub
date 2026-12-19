@@ -6,13 +6,8 @@ import { getStaffSession } from "../utils/staffSession";
 import {
   formatDate,
   sessionStatusLabel,
-  TRAINER_FEEDBACK,
 } from "../utils/trainerWorkspaceData";
-import { getTrainerAccountId } from "../utils/ptBookingData";
-import {
-  CLASS_RESERVATIONS_UPDATED_EVENT,
-  getClassReservations,
-} from "../utils/classReservationData";
+import { fetchCurrentTrainerClassParticipants } from "../utils/classSupabaseData";
 import { supabase } from "../lib/supabaseClient";
 
 function statusStyle(status) {
@@ -54,9 +49,8 @@ function getTodayISO() {
 
 function TrainerDashboardPage() {
   const trainer = getStaffSession();
-  const trainerId = getTrainerAccountId(trainer);
   const [allSessions, setAllSessions] = useState([]);
-  const [classReservations, setClassReservations] = useState(getClassReservations);
+  const [classReservations, setClassReservations] = useState([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState(true);
   const [bookingError, setBookingError] = useState("");
 
@@ -73,28 +67,43 @@ function TrainerDashboardPage() {
         setBookingError("");
       } catch (error) {
         if (!isMounted) return;
-        setBookingError(error.message || "Gagal mengambil booking PT dari Supabase.");
+        setBookingError(error.message || "Gagal mengambil booking PT.");
       } finally {
         if (isMounted) setIsLoadingBookings(false);
       }
     };
 
-    const refreshClasses = () => setClassReservations(getClassReservations());
+    const refreshClasses = async () => {
+      try {
+        const rows = await fetchCurrentTrainerClassParticipants();
+        if (isMounted) setClassReservations(rows);
+      } catch (error) {
+        console.error("Gagal mengambil peserta kelas:", error);
+      }
+    };
     const handleFocus = () => {
       void refreshPTBookings();
-      refreshClasses();
+      void refreshClasses();
     };
 
     void refreshPTBookings();
+    void refreshClasses();
     window.addEventListener("focus", handleFocus);
-    window.addEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClasses);
-    window.addEventListener("storage", refreshClasses);
+    const classChannel = supabase
+      .channel("trainer-dashboard-class-participants")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "class_reservations" },
+        () => {
+          void refreshClasses();
+        }
+      )
+      .subscribe();
 
     return () => {
       isMounted = false;
       window.removeEventListener("focus", handleFocus);
-      window.removeEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClasses);
-      window.removeEventListener("storage", refreshClasses);
+      void supabase.removeChannel(classChannel);
     };
   }, []);
 
@@ -110,7 +119,6 @@ function TrainerDashboardPage() {
   const classParticipantCount = classReservations.filter(
     (item) =>
       item.reservationType === "trainer_class" &&
-      String(item.trainerId || "trainer-001") === trainerId &&
       ["confirmed", "completed"].includes(item.status)
   ).length;
   const cancellationCount = sessions.filter((item) => item.status === "cancellation_requested").length;
@@ -134,7 +142,7 @@ function TrainerDashboardPage() {
   return (
     <TrainerPageLayout
       title="Dashboard PT / Coach"
-      subtitle="Pantau sesi mendatang, permintaan booking, pembatalan, dan feedback member dari satu tempat."
+      subtitle="Pantau sesi mendatang, permintaan booking, dan pembatalan dari satu tempat."
       actions={
         <Link
           to="/trainer/bookings"
@@ -200,7 +208,7 @@ function TrainerDashboardPage() {
             </thead>
             <tbody className="divide-y divide-[#edf0f4]">
               {isLoadingBookings ? (
-                <tr><td colSpan="4" className="px-4 py-10 text-center text-sm text-[#8a97aa]">Memuat booking PT dari Supabase...</td></tr>
+                <tr><td colSpan="4" className="px-4 py-10 text-center text-sm text-[#8a97aa]">Memuat booking PT...</td></tr>
               ) : upcoming.length === 0 ? (
                 <tr><td colSpan="4" className="px-4 py-10 text-center text-sm text-[#8a97aa]">Belum ada sesi mendatang. Booking yang berhasil diambil member akan muncul otomatis di sini.</td></tr>
               ) : (
@@ -230,30 +238,6 @@ function TrainerDashboardPage() {
           <Link to="/trainer/bookings" className="inline-flex items-center gap-2 text-sm font-bold text-[#e85f00] hover:underline">
             Lihat semua sesi <AdminIcon name="chevron" className="h-4 w-4" />
           </Link>
-        </div>
-      </section>
-
-      <section className="mt-5 rounded-2xl border border-[#e5e9ef] bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-extrabold text-[#263346]">Feedback member terbaru</h2>
-            <p className="mt-1 text-sm text-[#7b899e]">Tinjau komentar untuk mengevaluasi pengalaman latihan member.</p>
-          </div>
-          <Link to="/trainer/statistics" className="text-sm font-bold text-[#e85f00] hover:underline">Buka statistik</Link>
-        </div>
-        <div className="mt-4 grid gap-3 lg:grid-cols-3">
-          {TRAINER_FEEDBACK.slice(0, 3).map((feedback) => (
-            <article key={feedback.id} className="rounded-xl border border-[#edf0f4] p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold text-[#344155]">{feedback.member}</h3>
-                  <p className="mt-1 text-xs text-[#8a97aa]">{feedback.activity} · {feedback.dateLabel}</p>
-                </div>
-                <span className="whitespace-nowrap text-xs font-bold text-[#a56a00]">{"★".repeat(feedback.rating)} {feedback.rating}/5</span>
-              </div>
-              <p className="mt-3 text-sm leading-6 text-[#64748b]">“{feedback.comment}”</p>
-            </article>
-          ))}
         </div>
       </section>
     </TrainerPageLayout>

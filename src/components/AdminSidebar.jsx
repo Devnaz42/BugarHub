@@ -2,15 +2,16 @@ import { supabase } from "../lib/supabaseClient";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
-import { clearStaffSessions, getStaffSession } from "../utils/staffSession";
+import { clearStaffSessions, getStaffSession, TRAINER_SESSION_EVENT, updateTrainerSessionProfile } from "../utils/staffSession";
 import {
-  getTrainerPermissionRequests,
-  resolveTrainerPermissionRequest,
-  getTrainerProfileChangeRequests,
+  fetchPendingTrainerClassPermissionRequests,
+  resolveTrainerClassPermissionRequest,
+} from "../utils/trainerClassPermissionSupabaseData";
+import {
+  fetchCurrentTrainerProfile,
+  fetchPendingTrainerProfileChangeRequests,
   resolveTrainerProfileChangeRequest,
-  TRAINER_PERMISSION_EVENT,
-  TRAINER_PROFILE_EVENT,
-} from "../utils/trainerPermissionRequests";
+} from "../utils/trainerProfileChangeSupabaseData";
 
 function AdminIcon({ name, className = "h-5 w-5" }) {
   const paths = {
@@ -58,8 +59,8 @@ function AdminNavItems({ compact = false, isTrainer = false }) {
 
 function TrainerPermissionBell({ compact = false }) {
   const [open, setOpen] = useState(false);
-  const [requests, setRequests] = useState(getTrainerPermissionRequests);
-  const [profileRequests, setProfileRequests] = useState(getTrainerProfileChangeRequests);
+  const [requests, setRequests] = useState([]);
+  const [profileRequests, setProfileRequests] = useState([]);
   const [notice, setNotice] = useState("");
   const wrapperRef = useRef(null);
   const pendingRequests = requests.filter((item) => item.status === "pending");
@@ -67,44 +68,89 @@ function TrainerPermissionBell({ compact = false }) {
   const pendingCount = pendingRequests.length + pendingProfileRequests.length;
 
   useEffect(() => {
+    let active = true;
+    const loadPermissionRequests = async () => {
+      try {
+        const rows = await fetchPendingTrainerClassPermissionRequests();
+        if (active) setRequests(rows);
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    const loadProfileRequests = async () => {
+      try {
+        const rows = await fetchPendingTrainerProfileChangeRequests();
+        if (active) setProfileRequests(rows);
+      } catch (error) {
+        console.error(error);
+      }
+    };
     const refresh = () => {
-      setRequests(getTrainerPermissionRequests());
-      setProfileRequests(getTrainerProfileChangeRequests());
+      void loadPermissionRequests();
+      void loadProfileRequests();
     };
     const onPointerDown = (event) => {
       if (wrapperRef.current && !wrapperRef.current.contains(event.target)) setOpen(false);
     };
     const onKeyDown = (event) => { if (event.key === "Escape") setOpen(false); };
-    window.addEventListener("storage", refresh);
-    window.addEventListener(TRAINER_PERMISSION_EVENT, refresh);
-    window.addEventListener(TRAINER_PROFILE_EVENT, refresh);
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("focus", refresh);
+    void loadPermissionRequests();
+    void loadProfileRequests();
+    const channel = supabase
+      .channel(`admin-trainer-profile-change-requests-${crypto.randomUUID()}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer_profile_change_requests" },
+        () => {
+          void loadProfileRequests();
+        }
+      )
+      .subscribe();
     return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener(TRAINER_PERMISSION_EVENT, refresh);
-      window.removeEventListener(TRAINER_PROFILE_EVENT, refresh);
+      active = false;
+      void supabase.removeChannel(channel);
+      window.removeEventListener("focus", refresh);
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, []);
 
-  function refreshRequests() {
-    setRequests(getTrainerPermissionRequests());
-    setProfileRequests(getTrainerProfileChangeRequests());
+  async function loadPermissionRequests() {
+    try {
+      setRequests(await fetchPendingTrainerClassPermissionRequests());
+    } catch (error) {
+      console.error(error);
+    }
   }
 
-  function handlePermissionDecision(request, decision) {
-    const result = resolveTrainerPermissionRequest(request.id, decision);
-    refreshRequests();
+  async function loadProfileRequests() {
+    try {
+      setProfileRequests(await fetchPendingTrainerProfileChangeRequests());
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  function refreshRequests() {
+    void loadPermissionRequests();
+    void loadProfileRequests();
+  }
+
+  async function handlePermissionDecision(request, decision) {
+    const result = await resolveTrainerClassPermissionRequest(request.id, decision);
+    await loadPermissionRequests();
+    await loadProfileRequests();
     if (result.ok && decision === "approved") setNotice(`Izin ${request.category} disetujui untuk ${request.trainerName}.`);
     else if (result.ok) setNotice(`Permintaan ${request.category} dari ${request.trainerName} ditolak.`);
     else setNotice("Permintaan sudah diproses atau tidak tersedia.");
   }
 
-  function handleProfileDecision(request, decision) {
-    const result = resolveTrainerProfileChangeRequest(request.id, decision);
-    refreshRequests();
+  async function handleProfileDecision(request, decision) {
+    const result = await resolveTrainerProfileChangeRequest(request.id, decision);
+    await loadPermissionRequests();
+    await loadProfileRequests();
     if (result.ok && decision === "approved") setNotice(`Perubahan profil ${request.trainerName} disetujui.`);
     else if (result.ok) setNotice(`Perubahan profil ${request.trainerName} ditolak.`);
     else setNotice("Permintaan profil sudah diproses atau tidak tersedia.");
@@ -138,8 +184,33 @@ function TrainerPermissionBell({ compact = false }) {
 
 function AdminSidebar() {
   const navigate = useNavigate();
+  const [, setSessionVersion] = useState(0);
   const session = getStaffSession();
   const isTrainer = session?.role === "trainer";
+
+  // Profil Trainer yang berlaku dibaca dari database (hasil persetujuan Admin).
+  useEffect(() => {
+    if (!isTrainer) return undefined;
+    let active = true;
+    const syncTrainerProfile = async () => {
+      try {
+        const profile = await fetchCurrentTrainerProfile();
+        if (active && profile) updateTrainerSessionProfile(profile);
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    const onSessionUpdated = () => setSessionVersion((value) => value + 1);
+    window.addEventListener(TRAINER_SESSION_EVENT, onSessionUpdated);
+    window.addEventListener("focus", syncTrainerProfile);
+    void syncTrainerProfile();
+    return () => {
+      active = false;
+      window.removeEventListener(TRAINER_SESSION_EVENT, onSessionUpdated);
+      window.removeEventListener("focus", syncTrainerProfile);
+    };
+  }, [isTrainer]);
+
   const roleLabel = isTrainer ? "PT / Coach" : "Admin";
   const name = session?.name || (isTrainer ? "Rizky Pratama" : "Admin Putri");
   const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
