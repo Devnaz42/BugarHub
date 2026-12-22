@@ -23,7 +23,9 @@ class HealthEndpointTest extends TestCase
                 ],
                 'integrations' => [
                     'supabase_url_configured',
-                    'supabase_jwt_configured',
+                    'supabase_anon_key_configured',
+                    'supabase_secret_key_configured',
+                    'supabase_jwks_enabled',
                     'midtrans_configured',
                     'midtrans_production',
                 ],

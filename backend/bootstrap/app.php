@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnsureUserRole;
+use App\Http\Middleware\VerifySupabaseJwt;
+use App\Services\Supabase\SupabaseAuthException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,10 +16,22 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            'supabase.auth' => VerifySupabaseJwt::class,
+            'role' => EnsureUserRole::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e): bool {
             return $request->is('api/*') || $request->expectsJson();
+        });
+
+        $exceptions->render(function (SupabaseAuthException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'code' => $e->errorCode ?? 'auth_error',
+                ], $e->statusCode);
+            }
         });
     })->create();

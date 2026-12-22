@@ -51,7 +51,9 @@ class HealthController extends Controller
             ], static fn ($value) => $value !== null),
             'integrations' => [
                 'supabase_url_configured' => filled(config('services.supabase.url')),
-                'supabase_jwt_configured' => filled(config('services.supabase.jwt_secret')),
+                'supabase_anon_key_configured' => filled(config('services.supabase.anon_key')),
+                'supabase_secret_key_configured' => filled(config('services.supabase.service_role_key')),
+                'supabase_jwks_enabled' => filled(config('services.supabase.url')),
                 'midtrans_configured' => filled(config('services.midtrans.server_key')),
                 'midtrans_production' => (bool) config('services.midtrans.is_production'),
             ],
