@@ -48,28 +48,40 @@ export default function PendingPaymentNotice({
     return (
       <div
         role="status"
-        className={`rounded-xl border border-[#ffd2b0] bg-[#fff7f0] p-3 ${className}`}
+        className={`rounded-2xl bg-[#f5f6f8] p-3.5 ${className}`}
       >
         <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ff6b00] text-xs font-black text-white">
-            !
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#ff6b00] shadow-xs">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3.5 2" />
+            </svg>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-extrabold text-[#9a3412]">
-              Ada Pembayaran Tertunda
+            <p className="text-xs font-bold text-[#191c1e]">
+              Pembayaran tertunda
             </p>
-            <p className="mt-0.5 truncate text-[11px] font-medium text-[#7c461f]">
+            <p className="mt-0.5 truncate text-[11px] font-medium text-[#697077]">
               {pendingOrder.itemLabel} · {rupiah(pendingOrder.total)}
             </p>
             {remainingMs !== null && (
-              <p className="mt-0.5 text-[11px] font-bold tabular-nums text-[#f56600]">
+              <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-[#525860]">
                 Sisa waktu {formatRemainingTime(remainingMs)}
               </p>
             )}
             <button
               type="button"
               onClick={handleResume}
-              className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#ff6b00] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#e85c00]"
+              className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-[#191c1e] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#2c3135]"
             >
               Lanjutkan Pembayaran →
             </button>
@@ -83,11 +95,11 @@ export default function PendingPaymentNotice({
     <section
       role="status"
       aria-label="Notifikasi pembayaran tertunda"
-      className={`rounded-2xl border border-[#f5b98e] bg-[#fff7f0] p-4 shadow-sm sm:px-6 sm:py-5 ${className}`}
+      className={`rounded-2xl border border-[#eceeef] bg-white p-4 shadow-[0_2px_10px_rgba(16,24,40,0.03)] sm:px-6 sm:py-5 ${className}`}
     >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-start gap-3.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ff6b00] text-white shadow-sm">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f4f5f7] text-[#ff6b00]">
             <svg
               viewBox="0 0 24 24"
               className="h-5 w-5"
@@ -99,32 +111,32 @@ export default function PendingPaymentNotice({
               aria-hidden="true"
             >
               <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
+              <path d="M12 7v5l3.5 2" />
             </svg>
           </span>
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#ff6b00]/15 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-[#d45300]">
+              <span className="rounded-full bg-[#ff6b00] px-2.5 py-0.5 text-xs font-semibold text-white shadow-[0_2px_8px_rgba(255,107,0,0.25)]">
                 Pembayaran Tertunda
               </span>
               {remainingMs !== null && (
-                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-[#f56600] ring-1 ring-[#ffd6b8]">
+                <span className="rounded-full bg-[#f3f4f6] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#191c1e]">
                   Sisa {formatRemainingTime(remainingMs)}
                 </span>
               )}
             </div>
 
-            <h2 className="mt-1.5 text-base font-extrabold text-[#1f2937] sm:text-lg">
+            <h2 className="mt-1.5 text-base font-bold text-[#191c1e] sm:text-lg">
               Ada transaksi yang belum diselesaikan
             </h2>
 
-            <p className="mt-1 text-sm text-[#784826]">
-              <span className="font-bold">{pendingOrder.itemLabel}</span>
+            <p className="mt-0.5 text-sm text-[#697077]">
+              <span className="font-semibold text-[#191c1e]">{pendingOrder.itemLabel}</span>
               {" · "}
               {methodLabel}
               {" · "}
-              <span className="font-extrabold text-[#d45300]">
+              <span className="font-bold text-[#191c1e]">
                 {rupiah(pendingOrder.total)}
               </span>
             </p>
@@ -142,7 +154,7 @@ export default function PendingPaymentNotice({
             type="button"
             onClick={handleCancel}
             disabled={isCancelling}
-            className="min-h-11 rounded-full border border-[#f2c4a2] bg-white px-4 py-2.5 text-xs font-bold text-[#9a3412] transition hover:bg-[#fff0e5] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+            className="min-h-10 rounded-full bg-[#f4f5f7] px-4 py-2 text-xs font-semibold text-[#525860] transition hover:bg-[#e7e9ec] hover:text-[#191c1e] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           >
             {isCancelling ? "Membatalkan..." : "Batalkan"}
           </button>
@@ -150,7 +162,7 @@ export default function PendingPaymentNotice({
           <button
             type="button"
             onClick={handleResume}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ff6b00] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#e85c00] sm:text-sm"
+            className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#191c1e] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#2c3135] sm:text-sm"
           >
             Lanjutkan Pembayaran
             <span aria-hidden="true">→</span>

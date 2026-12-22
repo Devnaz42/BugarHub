@@ -495,3 +495,35 @@ export async function fetchClassReservationsForClass(classId) {
     joinedAt: item.joined_at,
   }));
 }
+
+// Mengambil seluruh peserta kelas milik Trainer yang sedang login.
+// Kelas diambil khusus milik Trainer, lalu daftar pesertanya diambil
+// melalui RPC roster yang sudah memeriksa kepemilikan kelas.
+export async function fetchCurrentTrainerClassParticipants() {
+  const classes = await fetchStaffClasses({ trainerOnly: true });
+
+  const groups = await Promise.all(
+    classes.map(async (classItem) => {
+      const rows = await fetchClassReservationsForClass(classItem.id);
+
+      return rows.map((row) => ({
+        ...row,
+        reservationType: "trainer_class",
+        // Roster hanya berisi Member yang masih bergabung.
+        status: "confirmed",
+        trainerId: classItem.trainerId,
+        trainerName: classItem.trainerName,
+        className: classItem.title || "Kelas BugarHub",
+        category: classItem.category || "Fitness",
+        date: classItem.dateISO || classItem.date,
+        dateISO: classItem.dateISO || classItem.date,
+        startTime: classItem.startTime,
+        endTime: classItem.endTime,
+        room: classItem.room,
+        classStatus: classItem.status,
+      }));
+    })
+  );
+
+  return groups.flat();
+}

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
 import Logo from "../components/Logo";
+import SocialIcon from "../components/SocialIcon";
+import { MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
 import { readDemoMember } from "../utils/demoData";
 import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import {
@@ -197,6 +199,7 @@ const paymentChannelOptions = [
 function Icon({ name, className = "h-5 w-5" }) {
   const paths = {
     arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
+    arrowUpRight: <path d="M7 17 17 7M8 7h9v9" />,
     back: <><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></>,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
     token: <><path d="m13 2-9 12h7l-1 8 10-13h-7l0-7Z" /></>,
@@ -230,8 +233,8 @@ function MembershipFooter() {
           <p className="mt-2 max-w-xl text-sm leading-6 text-white/65">Tanya membership, cek jadwal kelas, atau temukan teman latihan baru di kanal resmi BugarHub.</p>
         </div>
         <div className="grid grid-cols-2 gap-2 text-sm font-semibold sm:min-w-[380px]">
-          {[["◉", "WhatsApp"], ["◎", "Instagram"], ["♪", "TikTok"], ["▷", "YouTube"]].map(([symbol, label]) => (
-            <span key={label} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5"><span className="font-black text-[#ff6b00]">{symbol}</span>{label} <span className="text-white/45">↗</span></span>
+          {[["whatsapp", "WhatsApp"], ["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"]].map(([iconKey, label]) => (
+            <span key={label} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5"><SocialIcon name={iconKey} className="h-4 w-4 shrink-0 text-[#ff6b00]" />{label}<Icon name="arrowUpRight" className="ml-auto h-4 w-4 text-white/45" /></span>
           ))}
         </div>
       </div>
@@ -495,14 +498,11 @@ useEffect(() => {
   }
 
   function continueToPayment() {
-    const currentEntitlement = getMemberPTEntitlement(member);
-    const currentMembershipActive = currentEntitlement.membershipStatus === "active";
-
     if (!draft.planId && !draft.tokenPackId) {
       setSelectionNotice("Pilih paket membership dan/atau paket Token PT terlebih dahulu.");
       return;
     }
-    if (!currentMembershipActive && !draft.planId) {
+    if (!membershipActive && !draft.planId) {
       setSelectionNotice("Membership tidak aktif atau sudah berakhir. Pilih paket membership terlebih dahulu sebelum membeli Token PT.");
       return;
     }
@@ -522,12 +522,9 @@ useEffect(() => {
   )}
 
   {dataError && (
-    <div
-      role="alert"
-      className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-    >
-      Gagal memuat data Membership: {dataError}
-    </div>
+    <MemberNoticeCard tone="danger" role="alert" title="Gagal memuat data Membership" className="mt-4">
+      {dataError}
+    </MemberNoticeCard>
   )}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
@@ -535,10 +532,12 @@ useEffect(() => {
           <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Pilih Paket &amp; Token PT</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#748092] sm:text-base">Atur akses gym dan saldo sesi Personal Trainer sesuai kebutuhan latihanmu.</p>
         </div>
-        <span className={`inline-flex w-fit items-center gap-2 rounded-full px-4 py-2 text-xs font-bold ${membershipActive ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
-          <span className={`h-2 w-2 rounded-full ${membershipActive ? "bg-emerald-500" : "bg-amber-500"}`} />
-          Membership {membershipActive ? "Aktif" : "Nonaktif"}
-        </span>
+        <MemberStatusPill
+          icon={membershipActive ? "shield" : undefined}
+          size="md"
+          tone={membershipActive ? "active" : "muted"}
+          label={`Membership ${membershipActive ? "Aktif" : "Nonaktif"}`}
+        />
       </div>
 
       <section className="mt-6 flex flex-col gap-3 rounded-2xl bg-[#ff6b00] p-4 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
@@ -555,13 +554,15 @@ useEffect(() => {
 
 
       {!membershipActive && (
-        <div className="mt-6 rounded-2xl border border-[#f4c4a2] bg-[#fff7f0] p-4 text-sm leading-6 text-[#99501d]">
+        <MemberNoticeCard tone="brand" icon="info" className="mt-6">
           Membership harus aktif untuk membeli Token PT saja. Pilih paket membership di bawah; setelah paket dipilih, kamu juga boleh menambahkan Token PT dalam transaksi yang sama.
-        </div>
+        </MemberNoticeCard>
       )}
 
       {tokenOnlySelection && (
-        <div className="mt-5 rounded-xl bg-[#f0fbf5] px-4 py-3 text-sm text-[#176344]">Pembelian ini hanya menambah saldo Token PT. Paket dan masa berlaku membership tidak akan berubah.</div>
+        <MemberNoticeCard tone="success" icon="check" className="mt-5">
+          Pembelian ini hanya menambah saldo Token PT. Paket dan masa berlaku membership tidak akan berubah.
+        </MemberNoticeCard>
       )}
 
       <section className="mt-8">
@@ -647,10 +648,31 @@ export function MembershipPaymentPage() {
   const [method, setMethod] = useState(storedDraft?.paymentMethod || "QRIS");
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
   const [orderError, setOrderError] = useState("");
+  const [membershipStatus, setMembershipStatus] = useState("loading");
 
-  const tokenOnlyDraft = draft && !draft.planId && Boolean(draft.tokenPackId);
-  const tokenOnlyAllowed = tokenOnlyDraft && getMemberPTEntitlement(member).membershipStatus === "active";
-  if (!draft || (!draft.planId && !draft.tokenPackId) || draft.status === "paid" || (tokenOnlyDraft && !tokenOnlyAllowed)) return <Navigate to="/membership" replace />;
+  const tokenOnlyDraft = Boolean(draft && !draft.planId && draft.tokenPackId);
+
+  useEffect(() => {
+    if (!tokenOnlyDraft) return undefined;
+    let isMounted = true;
+    fetchMemberMembershipData()
+      .then((data) => {
+        if (isMounted) setMembershipStatus(data.membershipStatus);
+      })
+      .catch(() => {
+        if (isMounted) setMembershipStatus("inactive");
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [tokenOnlyDraft]);
+
+  if (!draft || (!draft.planId && !draft.tokenPackId) || draft.status === "paid") {
+    return <Navigate to="/membership" replace />;
+  }
+  if (tokenOnlyDraft && membershipStatus === "inactive") {
+    return <Navigate to="/membership" replace />;
+  }
 
   const summary = getMembershipPurchaseSummary(draft);
   function updateMethod(nextMethod) {
@@ -688,14 +710,29 @@ export function MembershipPaymentPage() {
     try {
       let orderId = draft.supabaseOrderId;
 
-      // Hindari membuat order ganda ketika Member mencoba kembali.
       if (orderId) {
-        if (draft.paymentMethod !== method) {
-          throw new Error(
-            "Pesanan sudah dibuat dengan metode pembayaran sebelumnya. Gunakan metode tersebut."
-          );
+        const existingOrder = await fetchMembershipOrder(orderId).catch(() => null);
+
+        if (existingOrder?.paymentStatus === "paid" && existingOrder?.orderStatus === "paid") {
+          window.dispatchEvent(new Event(MEMBERSHIP_UPDATED_EVENT));
+          navigate("/membership/success", { replace: true });
+          return;
         }
-      } else {
+
+        if (isOrderStillPending(existingOrder)) {
+          const expectedBackendMethod = method === "QRIS" ? "qris" : "virtual_account";
+          if (existingOrder.paymentMethod && existingOrder.paymentMethod !== expectedBackendMethod) {
+            throw new Error(
+              "Masih ada pesanan aktif dengan metode pembayaran sebelumnya. Batalkan pesanan tersebut terlebih dahulu atau lanjutkan dengan metode yang sama."
+            );
+          }
+        } else {
+          // Order lama sudah dibatalkan/kedaluwarsa; buat order baru.
+          orderId = null;
+        }
+      }
+
+      if (!orderId) {
         const catalog = await fetchMembershipCatalog();
 
         const result = await createMembershipOrder({
@@ -748,12 +785,9 @@ export function MembershipPaymentPage() {
         <OrderSummary draft={draft} />
 
         {orderError && (
-          <p
-            role="alert"
-            className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          >
+          <MemberNoticeCard tone="danger" role="alert" className="mt-4" compact>
             {orderError}
-          </p>
+          </MemberNoticeCard>
         )}
 
         <section className="mt-6">
@@ -790,23 +824,16 @@ export function MembershipPaymentPage() {
   );
 }
 
-function QrIllustration() {
-  const size = 29;
-  function inFinder(row, col, top, left) {
-    const r = row - top;
-    const c = col - left;
-    if (r < 0 || r > 6 || c < 0 || c > 6) return null;
-    return r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4);
+function isOrderStillPending(order) {
+  if (!order) return false;
+  if (order.paymentStatus !== "pending" || order.orderStatus !== "pending") {
+    return false;
   }
-  const cells = [];
-  for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      const finder = inFinder(row, col, 0, 0) ?? inFinder(row, col, 0, size - 7) ?? inFinder(row, col, size - 7, 0);
-      const filled = finder === null ? ((row * 31 + col * 17 + (row * col) % 13) % 7 < 3) : finder;
-      cells.push(<span key={`${row}-${col}`} className={filled ? "bg-[#151b28]" : "bg-white"} />);
-    }
+  const expiresAtMs = Date.parse(order.expiresAt || "");
+  if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
+    return false;
   }
-  return <div aria-label="Ilustrasi QRIS" role="img" className="mx-auto grid aspect-square w-[220px] gap-[2px] rounded-lg border-8 border-white bg-white p-1 shadow-sm sm:w-[250px]" style={{ gridTemplateColumns: "repeat(29, minmax(0, 1fr))" }}>{cells}</div>;
+  return true;
 }
 
 function requirePendingPayment(member) {
@@ -830,6 +857,7 @@ export function MembershipQrisPage() {
   const [chargeData, setChargeData] = useState(null);
   const [isCharging, setIsCharging] = useState(false);
   const [chargeError, setChargeError] = useState("");
+  const [isOrderClosed, setIsOrderClosed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
@@ -840,8 +868,23 @@ export function MembershipQrisPage() {
 
       setIsCharging(true);
       setChargeError("");
+      setIsOrderClosed(false);
 
       try {
+        const currentOrder = await fetchMembershipOrder(orderId).catch(() => null);
+        if (!isMounted) return;
+
+        if (currentOrder?.paymentStatus === "paid" && currentOrder?.orderStatus === "paid") {
+          window.dispatchEvent(new Event(MEMBERSHIP_UPDATED_EVENT));
+          navigate("/membership/success", { replace: true });
+          return;
+        }
+
+        if (currentOrder && !isOrderStillPending(currentOrder)) {
+          setIsOrderClosed(true);
+          return;
+        }
+
         const result = await chargeMidtransOrder({
           orderId,
           channel: "qris",
@@ -922,42 +965,57 @@ export function MembershipQrisPage() {
                   Membuat QRIS di Midtrans...
                 </p>
               </div>
+            ) : isOrderClosed ? (
+              <MemberNoticeCard
+                tone="brand"
+                title="Pesanan sudah berakhir atau dibatalkan"
+                className="w-full"
+                compact
+              >
+                Silakan tekan tombol &quot;Pilih Paket Kembali&quot; di atas untuk membuat pesanan baru.
+              </MemberNoticeCard>
             ) : chargeData?.qrUrl ? (
               <img
                 src={chargeData.qrUrl}
                 alt="QRIS Pembayaran BugarHub"
                 className="h-[220px] w-[220px] rounded-xl border border-[#e5e9ef] bg-white p-2 shadow-sm sm:h-[250px] sm:w-[250px]"
               />
-            ) : (
-              <QrIllustration />
-            )}
+            ) : null}
 
             {chargeError && (
-              <div
+              <MemberNoticeCard
+                tone="danger"
                 role="alert"
-                className="mt-4 w-full rounded-xl border border-red-200 bg-red-50 p-3 text-left text-xs text-red-700"
+                title="QRIS Midtrans belum siap"
+                className="mt-4 w-full"
+                compact
+                action={
+                  <button
+                    type="button"
+                    disabled={isCharging}
+                    onClick={() => setRetryCount((count) => count + 1)}
+                    className="rounded-full bg-[#ff6b00] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#e85c00] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Coba Muat QRIS Lagi
+                  </button>
+                }
               >
-                <p className="font-bold">QRIS Midtrans belum siap:</p>
-                <p className="mt-1">{chargeError}</p>
-                <button
-                  type="button"
-                  disabled={isCharging}
-                  onClick={() => setRetryCount((count) => count + 1)}
-                  className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Coba Muat QRIS Lagi
-                </button>
-              </div>
+                {chargeError}
+              </MemberNoticeCard>
             )}
 
-            <p className="mt-5 text-sm leading-6 text-[#364152]">
-              Pindai QRIS menggunakan GoPay, OVO, ShopeePay, DANA,
-              atau Mobile Banking.
-            </p>
+            {!isOrderClosed && (
+              <>
+                <p className="mt-5 text-sm leading-6 text-[#364152]">
+                  Pindai QRIS menggunakan GoPay, OVO, ShopeePay, DANA,
+                  atau Mobile Banking.
+                </p>
 
-            <span className="mt-3 rounded-full bg-[#fff0e5] px-4 py-2 text-xs font-bold text-[#f56600]">
-              Menunggu konfirmasi pembayaran
-            </span>
+                <span className="mt-3 rounded-full bg-[#fff0e5] px-4 py-2 text-xs font-bold text-[#f56600]">
+                  Menunggu konfirmasi pembayaran
+                </span>
+              </>
+            )}
 
             {chargeData?.midtransOrderId && (
               <p className="mt-3 text-xs text-[#8a95a3]">
@@ -982,6 +1040,7 @@ export function MembershipVirtualAccountPage() {
 
   const [selectedChannelId, setSelectedChannelId] = useState("BCA");
   const [hasSyncedInitialChannel, setHasSyncedInitialChannel] = useState(false);
+  const [isOrderClosed, setIsOrderClosed] = useState(false);
   const [chargeData, setChargeData] = useState(null);
   const [isCharging, setIsCharging] = useState(false);
   const [chargeError, setChargeError] = useState("");
@@ -1002,6 +1061,16 @@ export function MembershipVirtualAccountPage() {
       try {
         const existingOrder = await fetchMembershipOrder(orderId);
         if (!isMounted) return;
+
+        if (existingOrder?.paymentStatus === "paid" && existingOrder?.orderStatus === "paid") {
+          window.dispatchEvent(new Event(MEMBERSHIP_UPDATED_EVENT));
+          navigate("/membership/success", { replace: true });
+          return;
+        }
+
+        if (existingOrder && !isOrderStillPending(existingOrder)) {
+          setIsOrderClosed(true);
+        }
 
         if (existingOrder?.paymentChannel) {
           const matchedOption = paymentChannelOptions.find(
@@ -1025,13 +1094,13 @@ export function MembershipVirtualAccountPage() {
     return () => {
       isMounted = false;
     };
-  }, [orderId, hasSyncedInitialChannel]);
+  }, [orderId, hasSyncedInitialChannel, navigate]);
 
   useEffect(() => {
     let isMounted = true;
 
     async function initChannelCharge() {
-      if (!orderId || !hasSyncedInitialChannel) return;
+      if (!orderId || !hasSyncedInitialChannel || isOrderClosed) return;
 
       if (!selectedChannel.coreApiSupported) {
         setChargeData(null);
@@ -1082,6 +1151,7 @@ export function MembershipVirtualAccountPage() {
   }, [
     orderId,
     hasSyncedInitialChannel,
+    isOrderClosed,
     selectedChannel.midtransChannel,
     selectedChannel.coreApiSupported,
     selectedChannel.name,
@@ -1167,25 +1237,26 @@ export function MembershipVirtualAccountPage() {
               Membuat instruksi {selectedChannel.name} di Midtrans...
             </div>
           ) : chargeError ? (
-            <div
+            <MemberNoticeCard
+              tone="danger"
               role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              title={`Instruksi pembayaran ${selectedChannel.name} belum tersedia`}
+              compact
+              action={
+                selectedChannel.coreApiSupported ? (
+                  <button
+                    type="button"
+                    disabled={isCharging}
+                    onClick={() => setRetryCount((count) => count + 1)}
+                    className="rounded-full bg-[#ff6b00] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#e85c00] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Coba Buat Ulang
+                  </button>
+                ) : null
+              }
             >
-              <p className="font-bold">
-                Instruksi pembayaran {selectedChannel.name} belum tersedia
-              </p>
-              <p className="mt-1 text-xs leading-5">{chargeError}</p>
-              {selectedChannel.coreApiSupported && (
-                <button
-                  type="button"
-                  disabled={isCharging}
-                  onClick={() => setRetryCount((count) => count + 1)}
-                  className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Coba Buat Ulang
-                </button>
-              )}
-            </div>
+              {chargeError}
+            </MemberNoticeCard>
           ) : isMandiri ? (
             <div className="space-y-4">
               <div>
@@ -1433,7 +1504,7 @@ export function MembershipSuccessPage() {
     return (
       <MembershipShell compact>
         <div className="mx-auto max-w-[640px] py-16 text-center text-[#64748b]">
-          Memverifikasi pembayaran melalui Supabase...
+          Memverifikasi pembayaran...
         </div>
       </MembershipShell>
     );
@@ -1526,8 +1597,7 @@ export function MembershipSuccessPage() {
         </h1>
 
         <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#6f7b8b] sm:text-base">
-          Pembayaran telah diverifikasi oleh sistem BugarHub.
-          Data Membership dan PT Credits diambil dari Supabase.
+          Pembayaran telah diverifikasi oleh sistem BugarHub dan manfaat akunmu sudah aktif.
         </p>
 
         <section className="mt-7 rounded-2xl border border-[#e1e6eb] bg-white p-5 text-left sm:p-6">

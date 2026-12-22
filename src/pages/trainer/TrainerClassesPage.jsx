@@ -694,7 +694,10 @@ useEffect(() => {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` },
-        () => { void refreshPermissionRequests(); }
+        () => {
+          void refreshPermissionRequests();
+          void refreshData(true);
+        }
       )
       .subscribe();
 
@@ -754,7 +757,7 @@ useEffect(() => {
           current.map((item) => item.id === updated.id ? updated : item)
         );
 
-        setNotice("Perubahan kelas berhasil disimpan ke Supabase.");
+        setNotice("Perubahan kelas berhasil disimpan.");
       } else {
         const created = await createClassRecord({
           ...input,
@@ -874,7 +877,7 @@ useEffect(() => {
               Spesialisasi dan izin kelas
             </h2>
             <p className="mt-1 text-sm leading-6 text-[#7b899e]">
-              Izin kelas diambil dari profil Trainer di Supabase.
+              Izin kelas diambil dari profil Trainer.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {specialties.map((item) => (
@@ -902,7 +905,7 @@ useEffect(() => {
               Kelas yang dapat dikelola
             </h2>
             <p className="mt-1 text-sm text-[#7b899e]">
-              Jadwal dan kapasitas diambil langsung dari Supabase.
+              Jadwal dan kapasitas kelas diambil langsung dari data yang tersimpan.
             </p>
           </div>
           <span className="rounded-full bg-[#e8f7ef] px-3 py-1.5 text-xs font-bold text-emerald-700">
@@ -912,7 +915,7 @@ useEffect(() => {
 
         {loading ? (
           <div className="rounded-xl border border-dashed border-[#dfe5ed] bg-white px-5 py-10 text-center text-sm text-[#8a97aa]">
-            Memuat jadwal kelas dari Supabase...
+            Memuat jadwal kelas...
           </div>
         ) : classes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[#dfe5ed] bg-white px-5 py-10 text-center text-sm text-[#8a97aa]">

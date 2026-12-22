@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
+import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
 import { getMemberInitials } from "../utils/demoData";
 
 import {
@@ -127,7 +128,7 @@ export default function MemberProfilePage() {
             type: "error",
             text:
               error.message ||
-              "Gagal mengambil data profil dari Supabase.",
+              "Gagal mengambil data profil.",
           });
         }
       } finally {
@@ -202,7 +203,7 @@ export default function MemberProfilePage() {
 
       setStatus({
         type: "success",
-        text: "Foto profil berhasil diupload dan disimpan ke Supabase.",
+        text: "Foto profil berhasil diperbarui.",
       });
     } catch (error) {
       console.error("Gagal upload foto:", error);
@@ -326,12 +327,6 @@ export default function MemberProfilePage() {
   const inputClass =
     "mt-2 h-12 w-full rounded-xl border border-[#e0e3e5] bg-[#fbfbfa] px-4 text-sm text-[#252a2e] outline-none transition placeholder:text-[#9aa0a5] focus:border-[#ff6b00] focus:bg-white focus:ring-4 focus:ring-[#ff6b00]/10";
 
-  const statusClass = {
-    success: "border-[#afe8cb] bg-[#effbf5] text-[#147a4c]",
-    error: "border-[#ffc8b5] bg-[#fff7f3] text-[#a34200]",
-    info: "border-[#c8dffb] bg-[#f2f7ff] text-[#245b91]",
-  };
-
   return (
     <main className="min-h-screen bg-[#f6f7f8] text-[#202326]">
       <MemberHeader />
@@ -361,25 +356,19 @@ export default function MemberProfilePage() {
             </p>
           </div>
 
-          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#f1dfd2] bg-white px-3.5 py-2 text-xs font-bold text-[#87593b]">
-            <span className="h-2 w-2 rounded-full bg-[#ff6b00]" />
-            Member
-          </span>
+          <MemberBadgeChip icon="user" label="Member" />
         </div>
 
         {isLoading && (
           <div className="mt-6 rounded-xl border border-[#e5e7e9] bg-white p-5 text-sm text-[#737a80]">
-            Memuat data profil dari Supabase...
+            Memuat data profil...
           </div>
         )}
 
         {!isLoading && !member && (
-          <div
-            role="alert"
-            className="mt-6 rounded-xl border border-[#ffc8b5] bg-[#fff7f3] p-5 text-sm text-[#a34200]"
-          >
-            Profil belum dapat dimuat. Pastikan akun sudah login dan memiliki data pada tabel profiles.
-          </div>
+          <MemberNoticeCard tone="danger" role="alert" className="mt-6">
+            Profil belum dapat dimuat. Pastikan akun sudah login dan memiliki data profil yang aktif.
+          </MemberNoticeCard>
         )}
 
         {member && (
@@ -451,7 +440,7 @@ export default function MemberProfilePage() {
                     Personal Information
                   </h2>
                   <p className="mt-1 text-sm text-[#7c8389]">
-                    Perubahan nama dan nomor telepon disimpan ke database BugarHub.
+                    Kelola nama dan nomor telepon untuk akun BugarHub kamu.
                   </p>
                 </div>
               </div>
@@ -521,14 +510,13 @@ export default function MemberProfilePage() {
               </div>
 
               {status && (
-                <div
-                  role="status"
-                  className={`mt-5 rounded-xl border px-4 py-3 text-sm leading-5 ${
-                    statusClass[status.type] || statusClass.error
-                  }`}
+                <MemberNoticeCard
+                  tone={status.type === "error" ? "danger" : status.type === "success" ? "success" : "brand"}
+                  className="mt-5"
+                  compact
                 >
                   {status.text}
-                </div>
+                </MemberNoticeCard>
               )}
 
               <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-[#eceeef] pt-5">
@@ -551,10 +539,6 @@ export default function MemberProfilePage() {
                 </button>
               </div>
             </form>
-
-            <p className="mt-5 rounded-xl border border-[#f3d2bd] bg-[#fff8f3] px-4 py-3 text-xs leading-5 text-[#925b39]">
-              Nama, nomor telepon, dan foto profil tersimpan melalui Supabase.
-            </p>
           </>
         )}
       </div>

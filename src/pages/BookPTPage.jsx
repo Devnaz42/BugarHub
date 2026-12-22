@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
+import SocialIcon from "../components/SocialIcon";
+import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
+import { dispatchMemberScheduleUpdated } from "../utils/memberNotificationData";
 import {
   createSupabasePTBooking,
   fetchActiveTrainers,
@@ -22,6 +25,7 @@ function Icon({ name, className = "h-5 w-5" }) {
   };
   const shapes = {
     arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
+    arrowUpRight: <path d="M7 17 17 7M8 7h9v9" />,
     chevron: <path d="m9 5 7 7-7 7" />,
     calendar: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.2" /><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17" /></>,
     star: <path d="m12 3 2.75 5.57 6.15.9-4.45 4.34 1.05 6.12L12 17.04l-5.5 2.89 1.05-6.12L3.1 9.47l6.15-.9L12 3Z" />,
@@ -236,6 +240,7 @@ function BookPTPage() {
       });
 
       setConfirmedBooking(booking);
+      dispatchMemberScheduleUpdated();
       setBookingMessage(
         `Booking berhasil dikonfirmasi untuk ${selectedCoach.name}. Satu sesi PT telah digunakan.`
       );
@@ -276,36 +281,42 @@ function BookPTPage() {
             <h1 className="mt-2 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">Booking Personal Trainer</h1>
             <p className="mt-3 max-w-3xl text-base leading-7 text-[#737a80] sm:text-lg sm:leading-8">Pilih coach sesuai target latihan dan jadwalkan sesi pada slot yang benar-benar tersedia.</p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 self-start rounded-full border border-[#f2d9c7] bg-[#fff5ed] px-4 py-2.5 text-sm font-semibold text-[#b94e00] md:self-auto">
-            <span className="h-2 w-2 rounded-full bg-[#ff6b00]" /> Slot sesi tersedia pukul 08.00–22.00
-          </div>
+          <MemberBadgeChip icon="clock" label="Slot sesi tersedia pukul 08.00–22.00" />
         </section>
 
         <section className="mt-6 grid gap-3 sm:grid-cols-2" aria-label="Status sesi PT">
-          <article className="flex items-center gap-3 rounded-2xl border border-[#f2d9c7] bg-white p-4">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e7] text-[#f56600]"><Icon name="shield" /></span>
-            <div><p className="text-xs font-semibold text-[#737a80]">Status membership</p><p className={`mt-1 text-base font-extrabold ${isLoadingPage ? "text-[#737a80]" : entitlement.membershipStatus === "active" ? "text-emerald-700" : "text-red-600"}`}>{isLoadingPage ? "Memuat..." : entitlement.membershipStatus === "active" ? "Aktif" : "Tidak aktif"}</p></div>
+          <article className="flex items-center gap-3.5 rounded-2xl border border-[#e6e8eb] bg-white p-4 shadow-[0_2px_10px_rgba(16,24,40,0.03)]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e6] text-[#ff6b00]"><Icon name="shield" /></span>
+            <div><p className="text-xs font-semibold text-[#737a80]">Status membership</p><p className={`mt-1 text-base font-extrabold ${isLoadingPage ? "text-[#737a80]" : entitlement.membershipStatus === "active" ? "text-[#f56600]" : "text-[#202326]"}`}>{isLoadingPage ? "Memuat..." : entitlement.membershipStatus === "active" ? "Aktif" : "Tidak aktif"}</p></div>
           </article>
-          <article className="flex items-center gap-3 rounded-2xl border border-[#f2d9c7] bg-white p-4">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e7] text-[#f56600]"><Icon name="gift" /></span>
+          <article className="flex items-center gap-3.5 rounded-2xl border border-[#e6e8eb] bg-white p-4 shadow-[0_2px_10px_rgba(16,24,40,0.03)]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff1e6] text-[#ff6b00]"><Icon name="gift" /></span>
             <div><p className="text-xs font-semibold text-[#737a80]">Sesi PT tersedia</p><p className="mt-1 text-base font-extrabold text-[#202326]">{entitlement.ptCredits} sesi</p></div>
           </article>
         </section>
 
-        {!isLoadingPage && entitlement.membershipStatus !== "active" && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">Membership kamu tidak aktif. Kamu masih bisa melihat profil trainer, tetapi booking PT memerlukan membership aktif.</div>}
-        {!isLoadingPage && entitlement.membershipStatus === "active" && entitlement.ptCredits < 1 && <div className="mt-4 rounded-xl border border-[#ffd9bf] bg-[#fff7f1] px-4 py-3 text-sm leading-6 text-[#9a480e]">Kamu belum memiliki sesi PT yang dapat digunakan. Tambahkan sesi sebelum mengirim permintaan booking.</div>}
+        {!isLoadingPage && entitlement.membershipStatus !== "active" && (
+          <MemberNoticeCard tone="brand" icon="shield" title="Membership belum aktif" className="mt-4">
+            Kamu masih bisa melihat profil trainer, tetapi booking PT memerlukan membership aktif.
+          </MemberNoticeCard>
+        )}
+        {!isLoadingPage && entitlement.membershipStatus === "active" && entitlement.ptCredits < 1 && (
+          <MemberNoticeCard tone="brand" icon="bolt" title="Saldo sesi PT kosong" className="mt-4">
+            Kamu belum memiliki sesi PT yang dapat digunakan. Tambahkan sesi sebelum mengirim permintaan booking.
+          </MemberNoticeCard>
+        )}
 
         <section className="mt-8 grid gap-5 lg:mt-10 lg:grid-cols-2 xl:gap-6" aria-label="Daftar personal trainer">
           {isLoadingPage && (
             <div className="rounded-2xl border border-[#e4e5e5] bg-white p-6 text-sm text-[#687078] lg:col-span-2">
-              Memuat daftar Trainer dari Supabase...
+              Memuat daftar Trainer...
             </div>
           )}
 
           {!isLoadingPage && pageError && (
-            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm leading-6 text-red-700 lg:col-span-2">
+            <MemberNoticeCard tone="danger" role="alert" title="Daftar trainer gagal dimuat" className="lg:col-span-2">
               {pageError}
-            </div>
+            </MemberNoticeCard>
           )}
 
           {!isLoadingPage && !pageError && coaches.length === 0 && (
@@ -366,7 +377,7 @@ function BookPTPage() {
       <footer id="contact" className="rounded-t-[30px] bg-[#191c1e] text-white sm:rounded-t-[38px]">
         <div className="mx-auto grid max-w-[1440px] gap-8 px-5 py-9 sm:px-8 sm:py-11 lg:grid-cols-[1.3fr_1fr] lg:items-center lg:gap-12 lg:px-10 xl:px-14">
           <div><Logo tone="light" /><h2 className="mt-5 text-2xl font-black tracking-tight sm:text-3xl">Hubungi Admin &amp; Pendaftaran</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/65 sm:text-base sm:leading-7">Tanya membership, cek jadwal kelas, atau temukan teman latihan baru di kanal resmi BugarHub.</p></div>
-          <div className="grid grid-cols-2 gap-3">{[["WhatsApp", "◉"], ["Instagram", "◎"], ["TikTok", "♪"], ["YouTube", "▷"]].map(([label, symbol]) => <a key={label} href="#contact" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-bold transition hover:border-[#ff6b00]/60 hover:bg-white/10 sm:text-base"><span className="font-black text-[#ff6b00]">{symbol}</span>{label}<span className="ml-auto text-white/45">↗</span></a>)}</div>
+          <div className="grid grid-cols-2 gap-3">{[["WhatsApp", "whatsapp"], ["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"]].map(([label, iconKey]) => <a key={label} href="#contact" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-bold transition hover:border-[#ff6b00]/60 hover:bg-white/10 sm:text-base"><SocialIcon name={iconKey} className="h-4 w-4 shrink-0 text-[#ff6b00]" />{label}<Icon name="arrowUpRight" className="ml-auto h-4 w-4 text-white/45" /></a>)}</div>
         </div>
         <div className="mx-auto max-w-[1440px] border-t border-white/10 px-5 py-5 text-center text-xs text-white/45 sm:px-8 sm:text-sm lg:px-10 xl:px-14">© 2026 BugarHub. Bergerak lebih kuat, setiap hari.</div>
       </footer>
@@ -396,18 +407,18 @@ function BookPTPage() {
 
             {bookingSuccess ? (
               <div className="overflow-y-auto p-5 sm:p-7">
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:p-6">
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xl font-black text-emerald-700">✓</span>
+                <div className="rounded-2xl border border-[#eceeef] bg-white p-5 shadow-[0_2px_10px_rgba(16,24,40,0.03)] sm:p-6">
+                  <div className="flex items-start gap-3.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f4f5f7] text-lg font-bold text-[#ff6b00]">✓</span>
                     <div>
-                      <p className="text-lg font-black text-emerald-900">Sesi berhasil dijadwalkan</p>
-                      <p className="mt-1 text-sm leading-6 text-emerald-800">{bookingMessage}</p>
-                      {confirmedBooking && <p className="mt-2 text-sm font-semibold text-emerald-900">{formatLongDate(confirmedBooking.date)} · {confirmedBooking.startTime}–{confirmedBooking.endTime}</p>}
+                      <p className="text-lg font-bold text-[#191c1e]">Sesi berhasil dijadwalkan</p>
+                      <p className="mt-1 text-sm leading-6 text-[#697077]">{bookingMessage}</p>
+                      {confirmedBooking && <p className="mt-2.5 inline-flex rounded-full bg-[#f4f5f7] px-3.5 py-1.5 text-xs font-semibold text-[#191c1e] sm:text-sm">{formatLongDate(confirmedBooking.date)} · {confirmedBooking.startTime}–{confirmedBooking.endTime}</p>}
                     </div>
                   </div>
                   <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <button type="button" onClick={closeBooking} className="min-h-11 rounded-full border border-emerald-200 bg-white px-5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100">Tutup</button>
-                    <Link to="/jadwal-saya" onClick={closeBooking} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 text-sm font-extrabold text-white transition hover:bg-[#ed6100]">Lihat Jadwal Saya <Icon name="arrow" className="h-4 w-4" /></Link>
+                    <button type="button" onClick={closeBooking} className="min-h-11 rounded-full bg-[#f4f5f7] px-5 text-sm font-semibold text-[#525860] transition hover:bg-[#e7e9ec] hover:text-[#191c1e]">Tutup</button>
+                    <Link to="/jadwal-saya" onClick={closeBooking} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 text-sm font-bold text-white transition hover:bg-[#ed6100]">Lihat Jadwal Saya <Icon name="arrow" className="h-4 w-4" /></Link>
                   </div>
                 </div>
               </div>
@@ -427,7 +438,7 @@ function BookPTPage() {
                       <p className="mt-0.5 text-sm text-[#687078]">{selectedCoach.focus}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#687078] sm:text-sm">
                         <span className="inline-flex items-center gap-1.5 text-[#36404a]"><Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" /> {selectedCoach.rating == null ? "Belum ada rating" : Number(selectedCoach.rating).toFixed(1)}</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Jadwal dari database</span>
+                        <MemberBadgeChip icon="clock" label="Jadwal diperbarui otomatis" className="!py-1 !pl-1.5 !pr-3 !text-xs" />
                       </div>
                       <p className="mt-1.5 text-xs font-semibold text-[#b94e00]">Saldo sesi PT kamu: {entitlement.ptCredits} sesi</p>
                     </div>
@@ -475,7 +486,7 @@ function BookPTPage() {
                     </div>
                     {isLoadingSlots ? (
                       <div className="rounded-2xl border border-dashed border-[#dfe4e8] bg-[#f8fafb] px-4 py-8 text-center text-sm text-[#7b838a]">
-                        Memeriksa ketersediaan jadwal dari Supabase...
+                        Memeriksa ketersediaan jadwal...
                       </div>
                     ) : timeOptions.length > 0 ? (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -510,7 +521,11 @@ function BookPTPage() {
                       {selectedSlot.note && <p className="sm:col-span-2">{selectedSlot.note}</p>}
                     </div>
                   )}
-                  {bookingMessage && <div role="alert" className="rounded-xl border border-[#ffd0ae] bg-[#fff5ed] p-3.5 text-sm leading-6 text-[#9d4300]">{bookingMessage}</div>}
+                  {bookingMessage && (
+                    <MemberNoticeCard tone="brand" role="alert" compact>
+                      {bookingMessage}
+                    </MemberNoticeCard>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 flex-col gap-3 border-t border-[#edf0f2] bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">

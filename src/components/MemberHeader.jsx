@@ -8,12 +8,13 @@ import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
 import { supabase } from "../lib/supabaseClient";
 import PendingPaymentNotice from "./PendingPaymentNotice";
+import { MemberStatusPill } from "./MemberUi";
+import MemberNotificationBell from "./MemberNotificationBell";
 import { usePendingMembershipOrder } from "../hooks/usePendingMembershipOrder";
 
 const serviceItems = [
   { label: "Book PT", description: "Pilih personal trainer", to: "/book-pt", icon: "pt" },
   { label: "Jadwal Kelas", description: "Cari kelas dan reservasi", to: "/jadwal", icon: "calendar" },
-  { label: "Latihan", description: "Program dan panduan latihan", to: "/latihan", icon: "activity" },
   { label: "Membership & Token PT", description: "Paket membership & pembayaran", to: "/membership", icon: "membership" },
 ];
 
@@ -80,10 +81,12 @@ export default function MemberHeader() {
   const [member, setMember] = useState(readDemoMember);
   const [membershipStatus, setMembershipStatus] = useState("loading");
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileServicesOpen, setProfileServicesOpen] = useState(false);
   const [showContact, setShowContact] = useState(false);
 
+  const notifMenuRef = useRef(null);
   const profileMenuRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -234,6 +237,13 @@ export default function MemberHeader() {
   useEffect(() => {
     function handlePointerDown(event) {
       if (
+        notifMenuRef.current &&
+        !notifMenuRef.current.contains(event.target)
+      ) {
+        setNotifOpen(false);
+      }
+
+      if (
         profileMenuRef.current &&
         !profileMenuRef.current.contains(event.target)
       ) {
@@ -244,6 +254,7 @@ export default function MemberHeader() {
 
     function handleEscape(event) {
       if (event.key === "Escape") {
+        setNotifOpen(false);
         setProfileOpen(false);
         setProfileServicesOpen(false);
         setShowContact(false);
@@ -383,7 +394,22 @@ export default function MemberHeader() {
             </NavLink>
           </nav>
 
-          <div className="relative ml-auto shrink-0" ref={profileMenuRef}>
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <MemberNotificationBell
+              member={member}
+              pendingOrder={pendingOrder}
+              isOpen={notifOpen}
+              menuRef={notifMenuRef}
+              onToggle={() => {
+                setNotifOpen((open) => !open);
+                setProfileOpen(false);
+                setProfileServicesOpen(false);
+                setServicesOpen(false);
+              }}
+              onClose={() => setNotifOpen(false)}
+            />
+
+            <div className="relative shrink-0" ref={profileMenuRef}>
             <button
               type="button"
               aria-haspopup="menu"
@@ -392,6 +418,7 @@ export default function MemberHeader() {
               onClick={() => {
                 setProfileOpen((open) => !open);
                 setProfileServicesOpen(false);
+                setNotifOpen(false);
               }}
               className={`flex max-w-[230px] items-center gap-2 rounded-full border bg-white py-1.5 pl-1.5 pr-2.5 shadow-sm transition hover:border-[#ffc49e] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:gap-3 sm:py-2 sm:pl-2 sm:pr-3.5 ${profileOpen ? "border-[#ffc49e] ring-2 ring-[#ff6b00]/10" : "border-[#e6e7e8]"}`}
             >
@@ -411,13 +438,27 @@ export default function MemberHeader() {
                       <p className="mt-1 break-all text-xs leading-5 text-[#7a8085] sm:text-sm">{member.email || "Email belum diatur"}</p>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-[#fff0e5] px-2.5 py-1 text-[11px] font-bold text-[#f56600]">Member</span>
+                        <MemberStatusPill
+                          icon={membershipStatus === "active" ? "bolt" : undefined}
+                          tone={
+                            membershipStatus === "active"
+                              ? "active"
+                              : membershipStatus === "inactive"
+                                ? "muted"
+                                : "brand"
+                          }
+                          label={
+                            membershipStatus === "active"
+                              ? "Membership Aktif"
+                              : membershipStatus === "inactive"
+                                ? "Membership Nonaktif"
+                                : membershipStatus === "loading"
+                                  ? "Memuat Membership..."
+                                  : "Member"
+                          }
+                        />
 
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${membershipStatus === "active" ? "bg-emerald-50 text-emerald-700" : membershipStatus === "inactive" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
-                          {membershipStatus === "active" ? "Membership Aktif" : membershipStatus === "inactive" ? "Membership Nonaktif" : membershipStatus === "loading" ? "Memuat Membership..." : "Status Membership Tidak Tersedia"}
-                        </span>
-
-                        <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#f56600] transition hover:underline">
+                        <Link to="/profile" role="menuitem" onClick={closeProfileMenu} className="inline-flex items-center gap-1 text-xs font-bold text-[#191c1e] underline decoration-[#d1d5db] underline-offset-4 transition hover:text-[#ff6b00] hover:decoration-[#ff6b00]">
                           <SmallIcon name="edit" className="h-3.5 w-3.5" />
                           Edit Profile
                         </Link>
@@ -445,14 +486,14 @@ export default function MemberHeader() {
                       role="menuitem"
                       aria-expanded={profileServicesOpen}
                       onClick={() => setProfileServicesOpen((open) => !open)}
-                      className={menuItemClass(profileServicesOpen || isServiceActive)}
+                      className={menuItemClass(profileServicesOpen || (isServiceActive && !location.pathname.startsWith("/membership")))}
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f6] text-[#4d555b]">
                         <SmallIcon name="grid" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold">Layanan</span>
-                        <span className="mt-0.5 block text-xs text-[#7a8085]">Book PT, jadwal kelas, dan latihan</span>
+                        <span className="mt-0.5 block text-xs text-[#7a8085]">Book PT dan jadwal kelas</span>
                       </span>
                       <SmallIcon name="chevron" className={`h-4 w-4 shrink-0 transition-transform ${profileServicesOpen ? "rotate-90" : "-rotate-90"}`} />
                     </button>
@@ -465,17 +506,19 @@ export default function MemberHeader() {
                           className="mb-1.5"
                           onNavigate={closeProfileMenu}
                         />
-                        {serviceItems.map((item) => (
-                          <Link
-                            key={item.to}
-                            to={item.to}
-                            role="menuitem"
-                            onClick={closeProfileMenu}
-                            className={`block rounded-lg px-3 py-2 text-sm transition ${location.pathname === item.to ? "bg-[#fff0e5] font-bold text-[#f56600]" : "text-[#50575d] hover:bg-[#faf7f4] hover:text-[#f56600]"}`}
-                          >
-                            {item.label}
-                          </Link>
-                        ))}
+                        {serviceItems
+                          .filter((item) => item.to !== "/membership")
+                          .map((item) => (
+                            <Link
+                              key={item.to}
+                              to={item.to}
+                              role="menuitem"
+                              onClick={closeProfileMenu}
+                              className={`block rounded-lg px-3 py-2 text-sm transition ${location.pathname === item.to ? "bg-[#fff0e5] font-bold text-[#f56600]" : "text-[#50575d] hover:bg-[#faf7f4] hover:text-[#f56600]"}`}
+                            >
+                              {item.label}
+                            </Link>
+                          ))}
                       </div>
                     )}
                   </div>
@@ -539,6 +582,7 @@ export default function MemberHeader() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       </header>

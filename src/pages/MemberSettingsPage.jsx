@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import MemberHeader from "../components/MemberHeader";
+import { MemberNoticeCard } from "../components/MemberUi";
 import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
 import {
   DEFAULT_MEMBER_SETTINGS,
   fetchCurrentMemberSettings,
   saveCurrentMemberSettings,
 } from "../utils/memberSettingsSupabaseData";
+import { dispatchMemberSettingsUpdated } from "../utils/memberNotificationData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const paths = {
@@ -25,11 +27,6 @@ const preferenceItems = [
   { key: "workoutTips", title: "Tips dan panduan latihan", description: "Informasi program latihan dan kebiasaan sehat.", icon: "bell" },
   { key: "accountAlerts", title: "Pemberitahuan akun", description: "Informasi penting mengenai akun dan membership.", icon: "shield" },
 ];
-
-const statusClass = {
-  success: "border-[#afe8cb] bg-[#effbf5] text-[#147a4c]",
-  error: "border-[#ffc8b5] bg-[#fff7f3] text-[#a34200]",
-};
 
 export default function MemberSettingsPage() {
   const [member, setMember] = useState(null);
@@ -63,7 +60,7 @@ export default function MemberSettingsPage() {
             type: "error",
             text:
               (error.message ||
-                "Gagal mengambil preferensi dari Supabase.") +
+                "Gagal memuat preferensi akun.") +
               " Muat ulang halaman untuk mencoba lagi.",
           });
         }
@@ -103,6 +100,7 @@ export default function MemberSettingsPage() {
       const saved = await saveCurrentMemberSettings(settings);
 
       setSettings(saved);
+      dispatchMemberSettingsUpdated(saved);
 
       setStatus({
         type: "success",
@@ -147,7 +145,7 @@ export default function MemberSettingsPage() {
 
         {isLoading && (
           <div className="mt-6 rounded-xl border border-[#e5e7e9] bg-white p-5 text-sm text-[#737a80]">
-            Memuat preferensi dari Supabase...
+            Memuat preferensi akun...
           </div>
         )}
 
@@ -199,15 +197,13 @@ export default function MemberSettingsPage() {
           </div>
 
           {status && (
-            <div
-              role="status"
-              className={
-                "mt-4 rounded-xl border px-4 py-3 text-sm " +
-                (statusClass[status.type] || statusClass.error)
-              }
+            <MemberNoticeCard
+              tone={status.type === "error" ? "danger" : "success"}
+              className="mt-4"
+              compact
             >
               {status.text}
-            </div>
+            </MemberNoticeCard>
           )}
 
           <div className="mt-5 flex justify-end border-t border-[#eceeef] pt-5">
@@ -241,9 +237,9 @@ export default function MemberSettingsPage() {
           </div>
         </section>
 
-        <p className="mt-5 rounded-xl border border-[#f3d2bd] bg-[#fff8f3] px-4 py-3 text-xs leading-5 text-[#925b39]">
-          Preferensi tersimpan di akun Supabase-mu, jadi tetap sama setelah login ulang. Pengiriman notifikasi sungguhan belum diaktifkan.
-        </p>
+        <MemberNoticeCard tone="brand" icon="info" className="mt-5" compact>
+          Pengaturan notifikasi disimpan pada akunmu dan langsung mengatur pemberitahuan pada ikon lonceng di bagian atas halaman, termasuk pengingat H-1 jam sebelum kelas dimulai.
+        </MemberNoticeCard>
       </div>
     </main>
   );

@@ -149,6 +149,7 @@ export async function fetchMemberMembershipData() {
         "id, plan_id, plan_name, status, started_at, expires_at, source_order_id, created_at"
       )
       .eq("member_id", user.id)
+      .order("expires_at", { ascending: false })
       .order("created_at", { ascending: false }),
   ]);
 
@@ -341,7 +342,7 @@ export async function createMembershipOrder({
   }
 
   if (!data) {
-    throw new Error("Supabase tidak mengembalikan ID pesanan.");
+    throw new Error("Gagal membuat pesanan. Silakan coba kembali.");
   }
 
   window.dispatchEvent(new Event("bugarhub-membership-updated"));

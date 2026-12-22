@@ -2,7 +2,8 @@ import { supabase } from "../lib/supabaseClient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
-import { clearStaffSessions, getStaffSession } from "../utils/staffSession";
+import { clearStaffSessions, getStaffSession, TRAINER_SESSION_EVENT, updateTrainerSessionProfile } from "../utils/staffSession";
+import { fetchCurrentTrainerProfile } from "../utils/trainerProfileSupabaseData";
 import {
   getTrainerPermissionRequests,
   resolveTrainerPermissionRequest,
@@ -81,14 +82,17 @@ function TrainerPermissionBell({ compact = false }) {
       if (wrapperRef.current && !wrapperRef.current.contains(event.target)) setOpen(false);
     };
     const onKeyDown = (event) => { if (event.key === "Escape") setOpen(false); };
+    const onFocus = () => { void refreshRequests(); };
     void refreshRequests();
     const channel = supabase.channel(`admin-trainer-requests-${crypto.randomUUID()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "trainer_admin_requests" }, () => { void refreshRequests(); })
       .subscribe();
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("focus", onFocus);
     return () => {
       void supabase.removeChannel(channel);
+      window.removeEventListener("focus", onFocus);
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
@@ -146,8 +150,33 @@ function TrainerPermissionBell({ compact = false }) {
 
 function AdminSidebar() {
   const navigate = useNavigate();
+  const [, setSessionVersion] = useState(0);
   const session = getStaffSession();
   const isTrainer = session?.role === "trainer";
+
+  // Profil Trainer yang berlaku dibaca dari database (hasil persetujuan Admin).
+  useEffect(() => {
+    if (!isTrainer) return undefined;
+    let active = true;
+    const syncTrainerProfile = async () => {
+      try {
+        const profile = await fetchCurrentTrainerProfile();
+        if (active && profile) updateTrainerSessionProfile(profile);
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    const onSessionUpdated = () => setSessionVersion((value) => value + 1);
+    window.addEventListener(TRAINER_SESSION_EVENT, onSessionUpdated);
+    window.addEventListener("focus", syncTrainerProfile);
+    void syncTrainerProfile();
+    return () => {
+      active = false;
+      window.removeEventListener(TRAINER_SESSION_EVENT, onSessionUpdated);
+      window.removeEventListener("focus", syncTrainerProfile);
+    };
+  }, [isTrainer]);
+
   const roleLabel = isTrainer ? "PT / Coach" : "Admin";
   const name = session?.name || (isTrainer ? "Rizky Pratama" : "Admin Putri");
   const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();

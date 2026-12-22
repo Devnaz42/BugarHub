@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import TrainerPageLayout from "../components/TrainerPageLayout";
 import { AdminIcon } from "../components/AdminSidebar";
-import { getStaffSession } from "../utils/staffSession";
+import { getStaffSession, updateTrainerSessionProfile } from "../utils/staffSession";
 import { supabase } from "../lib/supabaseClient";
 import { compressProfileImage } from "../utils/profileImage";
-import { setStaffSession } from "../utils/staffSession";
 import { fetchCurrentTrainerProfile, uploadCurrentTrainerAvatar } from "../utils/trainerProfileSupabaseData";
 import {
   getTrainerProfileChangeRequests,
@@ -37,7 +36,7 @@ function ChangePasswordCard() {
     if (newPassword.length < 8) { setError("Kata sandi baru minimal 8 karakter."); return; }
     if (newPassword !== confirmPassword) { setError("Konfirmasi kata sandi baru belum sama."); return; }
     setBusy(true);
-    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword, currentPassword });
+    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword, current_password: currentPassword });
     setBusy(false);
     if (updateError) { setError(updateError.message || "Kata sandi gagal diperbarui."); return; }
     setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
@@ -87,26 +86,38 @@ function TrainerProfilePage() {
         if (active) setError(requestError.message || "Permintaan profil gagal dimuat.");
       }
     };
-    const refreshProfile = () => {
-      const nextTrainer = getStaffSession() || {};
-      setTrainer(nextTrainer);
-      setProfile({
-        name: nextTrainer.name || "",
-        email: nextTrainer.email || "",
-        phone: nextTrainer.phone || "",
-        bio: nextTrainer.bio || "",
-        avatar: nextTrainer.avatar || "",
-      });
+    const refreshProfile = async () => {
+      try {
+        const databaseProfile = await fetchCurrentTrainerProfile();
+        if (!active || !databaseProfile) return;
+        const before = JSON.stringify(getStaffSession() || {});
+        const nextTrainer = updateTrainerSessionProfile(databaseProfile) || databaseProfile;
+        if (JSON.stringify(nextTrainer) === before) return;
+        setTrainer(nextTrainer);
+        setProfile({
+          name: nextTrainer.name || "",
+          email: nextTrainer.email || "",
+          phone: nextTrainer.phone || "",
+          bio: nextTrainer.bio || "",
+          avatar: nextTrainer.avatar || "",
+        });
+      } catch (loadError) {
+        if (active) setError(loadError.message || "Profil trainer gagal dimuat dari database.");
+      }
     };
-    window.addEventListener("storage", refreshProfile);
+    const refreshAll = () => {
+      void refreshRequests();
+      void refreshProfile();
+    };
+    window.addEventListener("focus", refreshAll);
     void refreshRequests();
     const channel = supabase.channel(`trainer-profile-requests-${trainerId}-${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` }, () => { void refreshRequests(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` }, refreshAll)
       .subscribe();
     return () => {
       active = false;
       void supabase.removeChannel(channel);
-      window.removeEventListener("storage", refreshProfile);
+      window.removeEventListener("focus", refreshAll);
     };
   }, [trainerId]);
 
@@ -114,9 +125,9 @@ function TrainerProfilePage() {
     let active = true;
     fetchCurrentTrainerProfile().then((databaseTrainer) => {
       if (!active) return;
-      setTrainer((current) => ({ ...current, ...databaseTrainer, role: "trainer" }));
-      setProfile((current) => ({ ...current, name: databaseTrainer.name, email: databaseTrainer.email, phone: databaseTrainer.phone, bio: databaseTrainer.bio, avatar: databaseTrainer.avatar }));
-      setStaffSession("trainer", { ...getStaffSession(), ...databaseTrainer, role: "trainer" });
+      const synced = updateTrainerSessionProfile(databaseTrainer) || { ...getStaffSession(), ...databaseTrainer, role: "trainer" };
+      setTrainer(synced);
+      setProfile((current) => ({ ...current, name: synced.name || "", email: synced.email || "", phone: synced.phone || "", bio: synced.bio || "", avatar: synced.avatar || "" }));
     }).catch((profileError) => {
       if (active) setError(profileError.message || "Profil trainer gagal dimuat dari database.");
     });
@@ -143,7 +154,7 @@ function TrainerProfilePage() {
       const avatar = await uploadCurrentTrainerAvatar(compressedFile);
       setProfile((current) => ({ ...current, avatar }));
       setTrainer((current) => ({ ...current, avatar }));
-      setStaffSession("trainer", { ...getStaffSession(), avatar });
+      updateTrainerSessionProfile({ avatar });
       setNotice("Foto profil berhasil disimpan ke database.");
     } catch (imageError) {
       setError(imageError.message || "Foto tidak dapat diproses.");
