@@ -5,7 +5,7 @@ function TrainerPageLayout({ title, subtitle, children, actions, showHeading = f
     <main className="min-h-screen bg-[#f8fafc] text-[#263346] md:flex">
       <AdminSidebar />
       <div className="min-w-0 flex-1">
-        <header className="flex min-h-[64px] items-center justify-between gap-4 border-b border-[#e5e9ef] bg-white px-5 py-4 sm:px-8 lg:px-10">
+        <header className="hidden min-h-[64px] items-center justify-between gap-4 border-b border-[#e5e9ef] bg-white px-5 py-4 sm:px-8 md:flex lg:px-10">
           <div className="flex min-w-0 items-center gap-3 text-sm">
             <span className="text-[#8a97aa]">Workspace</span>
             <AdminIcon name="chevron" className="h-4 w-4 shrink-0 text-[#9aa5b4]" />

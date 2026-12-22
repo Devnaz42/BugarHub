@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../../components/Logo";
+import HamburgerButton from "../../components/HamburgerButton";
 import SocialIcon from "../../components/SocialIcon";
 import { AUTH_CHANGED_EVENT, apiGetMe, getAccessToken } from "../../lib/apiClient";
 import { getMemberPTEntitlement } from "../../utils/ptBookingData";
@@ -218,7 +219,7 @@ function ServiceDropdown({ mobile = false, isOpen, setIsOpen, onRequestAccess })
         onClick={() => setIsOpen((open) => (mobile ? !open : true))}
         onFocus={() => { if (!mobile) setIsOpen(true); }}
         className={mobile
-          ? `inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition ${isOpen ? "border-[#ffc49e] bg-[#fff8f3] text-[#f56600]" : "border-[#e9e9e9] text-[#555b60] hover:border-[#ff6b00] hover:text-[#ff6b00]"}`
+          ? `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition ${isOpen ? "border-[#ffc49e] bg-[#fff8f3] text-[#f56600]" : "border-[#e9e9e9] text-[#555b60] hover:border-[#ff6b00] hover:text-[#ff6b00]"}`
           : `inline-flex whitespace-nowrap items-center gap-2 rounded-full px-3 py-2 text-[15px] font-semibold transition ${isOpen ? "bg-[#fff3e9] text-[#f56600]" : "text-[#54595e] hover:bg-[#fff3e9] hover:text-[#f56600]"}`}
       >
         Layanan
@@ -348,12 +349,22 @@ function RestrictedAccessModal({ open, onClose, mode = "login" }) {
 
 function LandingPage() {
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accessModalOpen, setAccessModalOpen] = useState(false);
   const [accessModalMode, setAccessModalMode] = useState("login");
   const [authProfile, setAuthProfile] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
   let isMounted = true;
@@ -481,10 +492,17 @@ const requestAccess = (serviceLabel = "Book PT") => {
   : null;
 
   return (
-    <div className="min-h-screen overflow-hidden bg-white text-[#202326] antialiased">
-      <header className="relative z-10 border-b border-[#ededed] bg-white">
-        <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-5 py-4 sm:px-7 lg:px-8 lg:py-5">
-          <Logo />
+    <div className="min-h-screen overflow-x-clip bg-white text-[#202326] antialiased">
+      <header className="sticky top-0 z-40 border-b border-[#ededed] bg-white/95 backdrop-blur-xs lg:relative lg:bg-white">
+        <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-4 sm:px-7 sm:py-4 lg:px-8 lg:py-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <HamburgerButton
+              open={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((value) => !value)}
+              className="lg:hidden"
+            />
+            <Logo className="gap-1.5 sm:gap-2.5" />
+          </div>
 
           <nav aria-label="Navigasi utama" className="hidden items-center gap-1 lg:flex">
             <ServiceDropdown
@@ -502,15 +520,16 @@ const requestAccess = (serviceLabel = "Book PT") => {
 
 
           {authLoading ? (
-            <span className="inline-flex shrink-0 items-center rounded-full bg-[#f4f4f2] px-5 py-2.5 text-sm font-semibold text-[#777c81]">
-              Memeriksa akun...
+            <span className="inline-flex shrink-0 items-center rounded-full bg-[#f4f4f2] px-3.5 py-2 text-xs font-semibold text-[#777c81] sm:px-5 sm:py-2.5 sm:text-sm">
+              Memuat...
             </span>
           ) : dashboardNavigation ? (
             <Link
               to={dashboardNavigation.path}
-              className="inline-flex max-w-[260px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#ed6100] sm:px-5"
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#ff6b00] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#ed6100] sm:max-w-[260px] sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm"
             >
-              <span className="truncate">
+              <span className="sm:hidden">Dashboard</span>
+              <span className="hidden truncate sm:inline">
                 {dashboardNavigation.label}
               </span>
               <span className="hidden max-w-[100px] truncate sm:inline">
@@ -520,40 +539,117 @@ const requestAccess = (serviceLabel = "Book PT") => {
           ) : (
             <Link
               to="/login"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#ed6100] sm:px-5"
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#ed6100] sm:px-5 sm:py-2.5 sm:text-sm"
             >
               Login / Masuk
             </Link>
           )}
 
         </div>
-
-        <nav aria-label="Navigasi layanan" className="border-t border-[#f2f2f2] lg:hidden">
-          <div className="mx-auto flex max-w-[1240px] items-center gap-2 px-5 py-3 sm:px-7">
-            <ServiceDropdown
-              mobile
-              isOpen={servicesOpen}
-              setIsOpen={setServicesOpen}
-              onRequestAccess={requestAccess}
-            />
-            <a
-              href="#membership"
-              className="shrink-0 rounded-full border border-[#e9e9e9] px-4 py-2 text-sm font-medium text-[#555b60] transition hover:border-[#ff6b00] hover:text-[#ff6b00]"
-            >
-              Membership
-            </a>
-          </div>
-        </nav>
       </header>
+
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-[95] flex bg-slate-900/45 backdrop-blur-[2px] lg:hidden"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMobileMenuOpen(false);
+          }}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu navigasi BugarHub"
+            className="flex h-full w-[280px] max-w-[84vw] flex-col rounded-r-[26px] bg-white px-4 pb-5 pt-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#edf0f4] pb-3.5">
+              <Logo className="gap-2" />
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Tutup menu"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#738198] transition hover:bg-[#f6f8fb] hover:text-[#202326]"
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <nav aria-label="Menu mobile" className="mt-4 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+              <p className="px-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#a2adbc]">Layanan</p>
+              {publicServiceMenu.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    requestAccess(item.label);
+                  }}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-[#fff8f3]"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff0e5] text-[#f56600]">
+                    <ServiceIcon type={item.type} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-[#202326]">{item.label}</span>
+                    <span className="mt-0.5 block text-xs text-[#7a8085]">{item.description}</span>
+                  </span>
+                </button>
+              ))}
+
+              <p className="mt-3 px-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#a2adbc]">Lainnya</p>
+              <a
+                href="#membership"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex min-h-12 items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-[#fff8f3]"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5f6f8] text-[#525860]">
+                  <ServiceIcon type="membership" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-[#202326]">Paket Membership</span>
+                  <span className="mt-0.5 block text-xs text-[#7a8085]">Lihat harga &amp; fasilitas gym</span>
+                </span>
+              </a>
+            </nav>
+
+            <div className="mt-auto border-t border-[#edf0f4] pt-3.5">
+              {dashboardNavigation ? (
+                <Link
+                  to={dashboardNavigation.path}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#ed6100]"
+                >
+                  Buka {dashboardNavigation.label}
+                </Link>
+              ) : (
+                <div className="space-y-2">
+                  <Link
+                    to="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#ff6b00] px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#ed6100]"
+                  >
+                    Login / Masuk
+                  </Link>
+                  <Link
+                    to="/register"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-[#dfe4ea] px-4 py-2.5 text-sm font-bold text-[#344155] transition hover:bg-[#f8fafc]"
+                  >
+                    Daftar Akun Baru
+                  </Link>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
 
       <main>
         <section className="mx-auto max-w-[1240px] px-5 pb-16 pt-12 sm:px-7 sm:pb-20 sm:pt-16 lg:px-8 lg:pb-24 lg:pt-24">
           <div className="max-w-[850px]">
-            <span className="inline-flex items-center rounded-full bg-[#fff0e4] px-4 py-2 text-xs font-extrabold uppercase tracking-[0.1em] text-[#ed6500] sm:text-sm">
-              <span className="mr-2 h-2 w-2 rounded-full bg-[#ff6b00]" />
-              Membership BugarHub
-            </span>
-            <h1 className="mt-5 max-w-[820px] text-[38px] font-extrabold leading-[1.08] tracking-[-0.04em] sm:mt-6 sm:text-5xl lg:text-[64px]">
+            <h1 className="max-w-[820px] text-[38px] font-extrabold leading-[1.08] tracking-[-0.04em] sm:text-5xl lg:text-[64px]">
               Semua Kebutuhan Fitness Kamu, Dalam Satu Tempat.
             </h1>
             <p className="mt-5 max-w-[650px] text-base leading-7 text-[#747a80] sm:mt-6 sm:text-lg sm:leading-8">
@@ -561,11 +657,10 @@ const requestAccess = (serviceLabel = "Book PT") => {
             </p>
             <a
               href="#membership"
-              className="mt-7 inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-[#ff6b00] px-7 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#ed6100] sm:mt-8 sm:min-w-[260px] sm:text-base"
+              className="mt-7 inline-flex min-h-12 items-center justify-center gap-2.5 rounded-full bg-[#ff6b00] px-7 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#ed6100] sm:mt-8 sm:min-w-[240px] sm:text-base"
             >
               Pilih Membership
               <ArrowDown className="h-4 w-4" />
-              <ArrowUpRight className="h-4 w-4" />
             </a>
           </div>
         </section>

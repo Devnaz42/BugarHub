@@ -13,9 +13,9 @@ function Logo({ tone = "dark", className = "" }) {
       <img
         src={logoMark}
         alt=""
-        className="h-9 w-11 object-contain sm:h-10 sm:w-12"
+        className="h-8 w-9 object-contain sm:h-10 sm:w-12"
       />
-      <span className={`text-[21px] font-extrabold tracking-tight sm:text-2xl ${brandTextColor}`}>
+      <span className={`text-[18px] font-extrabold tracking-tight sm:text-2xl ${brandTextColor}`}>
         Bugar<span className="text-[#ff6b00]">Hub</span>
       </span>
     </Link>

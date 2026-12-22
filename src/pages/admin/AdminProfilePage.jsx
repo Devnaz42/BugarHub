@@ -155,7 +155,7 @@ function AdminProfilePage() {
   return <main className="min-h-screen bg-[#f8fafc] text-[#263346] md:flex">
     <AdminSidebar />
     <div className="min-w-0 flex-1">
-      <header className="flex h-[70px] items-center border-b border-[#e5e9ef] bg-white px-5 sm:px-8 lg:px-10"><div className="flex items-center gap-3 text-sm"><span className="text-[#8a97aa]">Workspace</span><AdminIcon name="chevron" className="h-4 w-4 text-[#9aa5b4]" /><span className="font-semibold text-[#263346]">Profil Admin</span></div></header>
+      <header className="hidden h-[70px] items-center border-b border-[#e5e9ef] bg-white px-5 sm:px-8 md:flex lg:px-10"><div className="flex items-center gap-3 text-sm"><span className="text-[#8a97aa]">Workspace</span><AdminIcon name="chevron" className="h-4 w-4 text-[#9aa5b4]" /><span className="font-semibold text-[#263346]">Profil Admin</span></div></header>
       <div className="mx-auto max-w-[1400px] px-5 pb-8 pt-7 sm:px-8 lg:px-10 lg:pt-8">
         <div className="mb-6"><p className="mb-1 text-xs font-bold uppercase tracking-[0.12em] text-[#ff6b00] sm:hidden">Admin workspace</p><h1 className="text-2xl font-extrabold tracking-tight text-[#263346] sm:text-[30px]">Profil Admin</h1><p className="mt-2 text-sm text-[#7b899e]">Kelola informasi akun, keamanan, dan preferensi admin BugarHub.</p></div>
 

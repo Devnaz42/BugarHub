@@ -2,6 +2,7 @@ import { apiLogout } from "../lib/apiClient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
+import HamburgerButton from "./HamburgerButton";
 import TrainerNotificationBell from "./trainer/TrainerNotificationBell";
 import { clearStaffSessions, getStaffSession, TRAINER_SESSION_EVENT, updateTrainerSessionProfile } from "../utils/staffSession";
 import { fetchCurrentTrainerProfile } from "../utils/trainerProfileSupabaseData";
@@ -30,6 +31,8 @@ function AdminIcon({ name, className = "h-5 w-5" }) {
     wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16 14h2" /></>,
     arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
     chevron: <path d="m9 5 7 7-7 7" />,
+    menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
+    close: <><path d="m6 6 12 12M18 6 6 18" /></>,
   };
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] || paths.dashboard}</svg>;
 }
@@ -51,9 +54,9 @@ const trainerNavItems = [
   { label: "Statistik Sesi", to: "/trainer/statistics", icon: "chart" },
 ];
 
-function AdminNavItems({ compact = false, isTrainer = false }) {
+function AdminNavItems({ compact = false, isTrainer = false, onNavigate }) {
   const navItems = isTrainer ? trainerNavItems : adminNavItems;
-  return navItems.map((item) => <NavLink key={item.to} to={item.to} end title={compact ? item.label : undefined} className={({ isActive }) => `group flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${compact ? "justify-center" : ""} ${isActive ? "bg-[#fff1e7] text-[#e85f00]" : "text-[#738198] hover:bg-[#f6f8fb] hover:text-[#263346]"}`}>
+  return navItems.map((item) => <NavLink key={item.to} to={item.to} end onClick={onNavigate} title={compact ? item.label : undefined} className={({ isActive }) => `group flex shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-3 text-sm font-semibold transition ${compact ? "justify-center" : ""} ${isActive ? "bg-[#fff1e7] text-[#e85f00]" : "text-[#738198] hover:bg-[#f6f8fb] hover:text-[#263346]"}`}>
     <AdminIcon name={item.icon} className="h-5 w-5 shrink-0" />{!compact && <span>{item.label}</span>}
   </NavLink>);
 }
@@ -128,7 +131,7 @@ function TrainerPermissionBell({ compact = false }) {
       {pendingCount > 0 && <><span className="absolute right-[5px] top-[4px] h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" /><span className="sr-only">{pendingCount} permintaan menunggu</span></>}
     </button>
 
-    {open && <section role="dialog" aria-label="Notifikasi staf" className="fixed right-3 top-20 z-[100] w-[min(440px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-[#e5e9ef] bg-white shadow-[0_18px_60px_rgba(25,39,58,0.2)] md:bottom-20 md:left-[228px] md:right-auto md:top-auto">
+    {open && <section role="dialog" aria-label="Notifikasi staf" className="fixed inset-x-3 top-[64px] z-[100] overflow-hidden rounded-2xl border border-[#e5e9ef] bg-white shadow-[0_18px_60px_rgba(25,39,58,0.2)] md:inset-x-auto md:bottom-20 md:left-[228px] md:top-auto md:w-[440px]">
       <header className="flex items-start justify-between gap-3 border-b border-[#edf0f4] px-4 py-3.5"><div><h2 className="text-sm font-extrabold text-[#263346]">Notifikasi staf</h2><p className="mt-1 text-xs text-[#7b899e]">Permintaan izin kelas dan perubahan profil PT/Coach.</p></div><span className="rounded-full bg-[#fff1e7] px-2.5 py-1 text-[10px] font-bold text-[#e85f00]">{pendingCount} menunggu</span></header>
       {notice && <p role="status" className="mx-4 mt-3 rounded-lg bg-[#f0fbf5] px-3 py-2 text-xs text-[#176b43]">{notice}</p>}
       <div className="max-h-[min(65vh,500px)] space-y-4 overflow-y-auto p-4">
@@ -151,8 +154,18 @@ function TrainerPermissionBell({ compact = false }) {
 function AdminSidebar() {
   const navigate = useNavigate();
   const [, setSessionVersion] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const session = getStaffSession();
   const isTrainer = session?.role === "trainer";
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   // Profil Trainer yang berlaku dibaca dari database (hasil persetujuan Admin).
   useEffect(() => {
@@ -208,7 +221,94 @@ async function handleLogout() {
       </div>
     </aside>
 
-    <div className="border-b border-[#e5e9ef] bg-white px-4 py-3 md:hidden"><div className="mb-3 flex items-center justify-between gap-3"><Logo className="gap-2" /><div className="flex items-center gap-2"><span className="rounded-md bg-[#f4f6f9] px-2.5 py-1 text-xs font-semibold text-[#77849a]">{roleLabel}</span>{!isTrainer && <TrainerPermissionBell compact />}{isTrainer && <TrainerNotificationBell compact />}<button type="button" onClick={handleLogout} aria-label="Keluar" className="rounded-lg border border-[#e5e9ef] p-2 text-[#738198] hover:text-[#e85f00]"><AdminIcon name="logout" className="h-4 w-4" /></button></div></div><nav aria-label={`${roleLabel} navigation`} className="flex gap-1.5 overflow-x-auto pb-1"><AdminNavItems isTrainer={isTrainer} compact={false} /></nav></div>
+    <div className="sticky top-0 z-40 border-b border-[#e5e9ef] bg-white/95 px-3.5 py-2.5 backdrop-blur-xs md:hidden">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <HamburgerButton
+            open={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((value) => !value)}
+          />
+          <Logo className="gap-1.5" />
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!isTrainer && <TrainerPermissionBell compact />}
+          {isTrainer && <TrainerNotificationBell compact />}
+          <NavLink
+            to={isTrainer ? "/trainer/profile" : "/admin/profile"}
+            aria-label={isTrainer ? "Edit profil PT/Coach" : "Edit profil Admin"}
+            title={isTrainer ? "Profil PT/Coach" : "Profil Admin"}
+            className={({ isActive }) => `flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-[#fff0e5] text-xs font-extrabold text-[#f56600] transition ${isActive ? "border-[#ff6b00] ring-2 ring-[#ff6b00]/25" : "border-[#f5d4bd] hover:border-[#ff6b00]"}`}
+          >
+            {session?.avatar ? <img src={session.avatar} alt={`Foto ${name}`} className="h-full w-full object-cover" /> : initials}
+          </NavLink>
+        </div>
+      </div>
+    </div>
+
+    {mobileMenuOpen && (
+      <div
+        className="fixed inset-0 z-[95] flex bg-slate-900/45 backdrop-blur-[2px] md:hidden"
+        role="presentation"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setMobileMenuOpen(false);
+        }}
+      >
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Menu ${roleLabel}`}
+          className="flex h-full w-[272px] max-w-[82vw] flex-col rounded-r-[26px] bg-white px-4 pb-5 pt-4 shadow-2xl"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-[#edf0f4] pb-3.5">
+            <div className="min-w-0">
+              <Logo className="gap-2" />
+              <span className="mt-2 inline-flex rounded-md bg-[#f4f6f9] px-2.5 py-0.5 text-[11px] font-semibold text-[#77849a]">{roleLabel}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Tutup menu"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#738198] transition hover:bg-[#f6f8fb] hover:text-[#263346]"
+            >
+              <AdminIcon name="close" className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="mt-4 flex min-h-0 flex-1 flex-col">
+            <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#a2adbc]">Workspace</p>
+            <nav aria-label={`${roleLabel} navigation`} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
+              <AdminNavItems isTrainer={isTrainer} onNavigate={() => setMobileMenuOpen(false)} />
+            </nav>
+          </div>
+
+          <div className="mt-auto border-t border-[#e7eaf0] pt-3">
+            <NavLink
+              to={isTrainer ? "/trainer/profile" : "/admin/profile"}
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) => `flex items-center gap-2.5 rounded-xl px-2 py-2 transition ${isActive ? "bg-[#fff1e7]" : "hover:bg-[#f8f9fb]"}`}
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#fff0e5] text-xs font-extrabold text-[#f56600]">
+                {session?.avatar ? <img src={session.avatar} alt={`Foto ${name}`} className="h-full w-full object-cover" /> : initials}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold text-[#334155]">{name}</span>
+                <span className="mt-0.5 block text-[11px] font-semibold text-[#e85f00]">Edit profil</span>
+              </span>
+            </NavLink>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                void handleLogout();
+              }}
+              className="mt-1.5 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-red-600 transition hover:bg-red-50"
+            >
+              <AdminIcon name="logout" className="h-4 w-4" /> Keluar
+            </button>
+          </div>
+        </aside>
+      </div>
+    )}
   </>;
 }
 
