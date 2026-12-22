@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { rupiah } from "../utils/membershipPurchaseData";
 import {
@@ -5,6 +6,7 @@ import {
   syncPendingOrderToDraft,
   usePendingMembershipOrder,
 } from "../hooks/usePendingMembershipOrder";
+import ConfirmModal from "./ConfirmModal";
 
 export default function PendingPaymentNotice({
   member,
@@ -13,6 +15,7 @@ export default function PendingPaymentNotice({
   onNavigate,
 }) {
   const navigate = useNavigate();
+  const [showCancelModal, setShowCancelModal] = useState(false);
   const {
     pendingOrder,
     remainingMs,
@@ -31,12 +34,9 @@ export default function PendingPaymentNotice({
     navigate(route);
   }
 
-  async function handleCancel() {
-    const confirmed = window.confirm(
-      "Batalkan pesanan yang sedang tertunda ini?"
-    );
-    if (!confirmed) return;
+  async function confirmCancelPending() {
     await cancelPending();
+    setShowCancelModal(false);
   }
 
   const methodLabel =
@@ -152,7 +152,7 @@ export default function PendingPaymentNotice({
         <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
           <button
             type="button"
-            onClick={handleCancel}
+            onClick={() => setShowCancelModal(true)}
             disabled={isCancelling}
             className="min-h-10 rounded-full bg-[#f4f5f7] px-4 py-2 text-xs font-semibold text-[#525860] transition hover:bg-[#e7e9ec] hover:text-[#191c1e] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           >
@@ -169,6 +169,18 @@ export default function PendingPaymentNotice({
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        open={showCancelModal}
+        title="Batalkan Pesanan Tertunda?"
+        description="Transaksi yang sedang menunggu pembayaran akan dibatalkan di Midtrans dan BugarHub."
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Kembali"
+        tone="danger"
+        isLoading={isCancelling}
+        onConfirm={confirmCancelPending}
+        onCancel={() => setShowCancelModal(false)}
+      />
     </section>
   );
 }

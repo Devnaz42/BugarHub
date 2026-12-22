@@ -1,4 +1,4 @@
-import { supabase } from "../lib/supabaseClient";
+import { apiLogout } from "../lib/apiClient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
@@ -83,15 +83,14 @@ function TrainerPermissionBell({ compact = false }) {
     };
     const onKeyDown = (event) => { if (event.key === "Escape") setOpen(false); };
     const onFocus = () => { void refreshRequests(); };
-    void refreshRequests();
-    const channel = supabase.channel(`admin-trainer-requests-${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "trainer_admin_requests" }, () => { void refreshRequests(); })
-      .subscribe();
+    const initialTimer = window.setTimeout(() => { void refreshRequests(); }, 0);
+    const pollId = window.setInterval(() => { void refreshRequests(); }, 20000);
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("focus", onFocus);
     return () => {
-      void supabase.removeChannel(channel);
+      window.clearTimeout(initialTimer);
+      window.clearInterval(pollId);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
@@ -184,15 +183,9 @@ function AdminSidebar() {
 
 async function handleLogout() {
   try {
-    const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      throw error;
-    }
-
+    await apiLogout();
     clearStaffSessions();
     navigate("/admin/login", { replace: true });
-
   } catch (error) {
     console.error("Logout gagal:", error);
     window.alert("Gagal logout. Silakan coba lagi.");

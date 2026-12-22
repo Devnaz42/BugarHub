@@ -3,7 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import TrainerPageLayout from "../../components/TrainerPageLayout";
 import { AdminIcon } from "../../components/AdminSidebar";
 import { getStaffSession } from "../../utils/staffSession";
-import { supabase } from "../../lib/supabaseClient";
+import { apiRequest } from "../../lib/apiClient";
 
 function parseLocalDate(dateValue) {
   if (!dateValue) return null;
@@ -38,14 +38,10 @@ function TrainerStatisticsPage() {
 
     const loadBookings = async () => {
       try {
-        const { data, error: rpcError } = await supabase.rpc(
-          "get_trainer_pt_bookings"
-        );
-
-        if (rpcError) throw rpcError;
+        const data = await apiRequest("/trainer/pt-bookings");
 
         if (isActive) {
-          setBookings(data || []);
+          setBookings(data?.bookings || []);
           setError("");
         }
       } catch (loadError) {

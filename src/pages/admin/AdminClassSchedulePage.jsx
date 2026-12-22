@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminSidebar, { AdminIcon } from "../../components/AdminSidebar";
-import { supabase } from "../../lib/supabaseClient";
 import {
   createClassRecord,
   fetchAdminPTSchedule,
@@ -745,23 +744,11 @@ function AdminClassSchedulePage() {
       void refreshData({ silent: true });
     };
     window.addEventListener("focus", handleFocus);
-
-    const channel = supabase
-      .channel("admin-class-schedule-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "classes" }, () => {
-        void refreshData({ silent: true });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "class_reservations" }, () => {
-        void refreshData({ silent: true });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "pt_bookings" }, () => {
-        void refreshData({ silent: true });
-      })
-      .subscribe();
+    const pollId = window.setInterval(handleFocus, 20000);
 
     return () => {
       window.removeEventListener("focus", handleFocus);
-      void supabase.removeChannel(channel);
+      window.clearInterval(pollId);
     };
   }, [refreshData]);
 

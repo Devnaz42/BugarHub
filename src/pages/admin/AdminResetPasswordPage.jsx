@@ -4,7 +4,10 @@ import Logo from "../../components/Logo";
 import { supabase } from "../../lib/supabaseClient";
 
 export default function AdminResetPasswordPage() {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => (
+    new URLSearchParams(window.location.search).has("code")
+    || new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type") === "recovery"
+  ));
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -12,9 +15,6 @@ export default function AdminResetPasswordPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const isRecoveryUrl = new URLSearchParams(window.location.search).has("code")
-      || new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type") === "recovery";
-    if (isRecoveryUrl) setReady(true);
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") setReady(true);
     });

@@ -51,7 +51,10 @@ function AdminProfilePage() {
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void loadProfile(); }, [loadProfile]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadProfile(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadProfile]);
 
   const initials = useMemo(() => (profile?.fullName || "Admin").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "AD", [profile?.fullName]);
 

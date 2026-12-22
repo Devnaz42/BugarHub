@@ -62,7 +62,10 @@ function AdminReportsPage() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refresh(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refresh]);
 
   const stats = report ? [
     { label: "Pendapatan Membership", value: currency(report.membershipRevenue), note: "Bagian membership dari order lunas", icon: "wallet" },

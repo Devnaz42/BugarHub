@@ -1,14 +1,5 @@
-import { supabase } from "../lib/supabaseClient";
-import {
-  fetchMemberClassReservations,
-  fetchPublishedClasses,
-} from "./classSupabaseData";
-import { fetchMemberPTBookings } from "./jadwalSayaSupabaseData";
-import { fetchMemberMembershipData } from "./membershipSupabaseData";
-import {
-  DEFAULT_MEMBER_SETTINGS,
-  fetchCurrentMemberSettings,
-} from "./memberSettingsSupabaseData";
+import { apiRequest, getAccessToken } from "../lib/apiClient";
+import { DEFAULT_MEMBER_SETTINGS } from "./memberSettingsSupabaseData";
 
 export const MEMBER_SETTINGS_UPDATED_EVENT = "bugarhub-member-settings-updated";
 export const MEMBER_SCHEDULE_UPDATED_EVENT = "bugarhub-member-schedule-updated";
@@ -162,8 +153,7 @@ function getDayOfYear(date) {
 }
 
 export async function fetchMemberNotificationContext() {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData?.user) {
+  if (!getAccessToken()) {
     return {
       userId: null,
       settings: { ...DEFAULT_MEMBER_SETTINGS },
@@ -174,37 +164,26 @@ export async function fetchMemberNotificationContext() {
     };
   }
 
-  const [
-    settingsResult,
-    reservationsResult,
-    classesResult,
-    ptBookingsResult,
-    membershipResult,
-  ] = await Promise.allSettled([
-    fetchCurrentMemberSettings(),
-    fetchMemberClassReservations(),
-    fetchPublishedClasses(),
-    fetchMemberPTBookings(),
-    fetchMemberMembershipData(),
-  ]);
-
-  return {
-    userId: authData.user.id,
-    settings:
-      settingsResult.status === "fulfilled"
-        ? settingsResult.value
-        : { ...DEFAULT_MEMBER_SETTINGS },
-    reservations:
-      reservationsResult.status === "fulfilled"
-        ? reservationsResult.value
-        : [],
-    publishedClasses:
-      classesResult.status === "fulfilled" ? classesResult.value : [],
-    ptBookings:
-      ptBookingsResult.status === "fulfilled" ? ptBookingsResult.value : [],
-    membershipData:
-      membershipResult.status === "fulfilled" ? membershipResult.value : null,
-  };
+  try {
+    const data = await apiRequest("/member/notifications/context");
+    return {
+      userId: data?.userId || null,
+      settings: data?.settings || { ...DEFAULT_MEMBER_SETTINGS },
+      reservations: data?.reservations || [],
+      publishedClasses: data?.publishedClasses || [],
+      ptBookings: data?.ptBookings || [],
+      membershipData: data?.membershipData || null,
+    };
+  } catch {
+    return {
+      userId: null,
+      settings: { ...DEFAULT_MEMBER_SETTINGS },
+      reservations: [],
+      publishedClasses: [],
+      ptBookings: [],
+      membershipData: null,
+    };
+  }
 }
 
 export function buildMemberNotifications({

@@ -7,7 +7,7 @@ import {
   formatDate,
 } from "../../utils/trainerWorkspaceData";
 import { fetchCurrentTrainerClassParticipants } from "../../utils/classSupabaseData";
-import { supabase } from "../../lib/supabaseClient";
+import { apiRequest } from "../../lib/apiClient";
 
 const FILTERS = [
   { id: "all", label: "Semua aktivitas" },
@@ -42,13 +42,8 @@ function mapTrainerPTBooking(row) {
 }
 
 async function fetchTrainerPTBookings() {
-  const { data, error } = await supabase.rpc("get_trainer_pt_bookings");
-
-  if (error) {
-    throw new Error(`Gagal mengambil booking PT: ${error.message}`);
-  }
-
-  return (data || []).map(mapTrainerPTBooking);
+  const data = await apiRequest("/trainer/pt-bookings");
+  return (data?.bookings || []).map(mapTrainerPTBooking);
 }
 
 function TrainerBookingsPage() {
@@ -124,21 +119,12 @@ function TrainerBookingsPage() {
 
     void loadClasses();
     window.addEventListener("focus", loadClasses);
-    const classChannel = supabase
-      .channel("trainer-bookings-class-participants")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "class_reservations" },
-        () => {
-          void loadClasses();
-        }
-      )
-      .subscribe();
+    const pollId = window.setInterval(loadClasses, 20000);
 
     return () => {
       isMounted = false;
       window.removeEventListener("focus", loadClasses);
-      void supabase.removeChannel(classChannel);
+      window.clearInterval(pollId);
     };
   }, []);
 
@@ -199,17 +185,16 @@ function TrainerBookingsPage() {
       ));
   }, [ptSessions, trainerClassReservations, filter, nowMs]);
 
-  const sessionHasEnded = (item) => {
-    const date = String(item.date || "").slice(0, 10);
-    const end = String(item.endTime || item.startTime || "").slice(0, 5);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return false;
-    const endMs = new Date(date + "T" + end + ":00").getTime();
-    return Number.isFinite(endMs) && endMs <= nowMs;
-  };
-
   const activePTSessions = useMemo(
     () => ptSessions
-      .filter((session) => session.status === "confirmed" && !sessionHasEnded(session))
+      .filter((session) => {
+        if (session.status !== "confirmed") return false;
+        const date = String(session.date || "").slice(0, 10);
+        const end = String(session.endTime || session.startTime || "").slice(0, 5);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return true;
+        const endMs = new Date(`${date}T${end}:00`).getTime();
+        return !Number.isFinite(endMs) || endMs > nowMs;
+      })
       .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)),
     [ptSessions, nowMs],
   );
@@ -247,11 +232,9 @@ function TrainerBookingsPage() {
     setNotice("");
 
     try {
-      const { error } = await supabase.rpc("complete_pt_booking", {
-        p_booking_id: session.id,
+      await apiRequest(`/trainer/pt-bookings/${encodeURIComponent(session.id)}/complete`, {
+        method: "POST",
       });
-
-      if (error) throw error;
 
       await refreshPTBookings();
       setNotice("Sesi PT berhasil ditandai selesai.");
@@ -282,12 +265,10 @@ function TrainerBookingsPage() {
     setIsSubmittingCancellation(true);
 
     try {
-      const { error } = await supabase.rpc("request_pt_booking_cancellation", {
-        p_booking_id: session.id,
-        p_reason: reason,
+      await apiRequest(`/trainer/pt-bookings/${encodeURIComponent(session.id)}/cancel-request`, {
+        method: "POST",
+        body: { reason },
       });
-
-      if (error) throw error;
 
       await refreshPTBookings();
       setNotice(

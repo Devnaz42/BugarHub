@@ -5,6 +5,7 @@ import {
   cancelMembershipOrder,
   syncMidtransOrderStatus,
 } from "../utils/membershipSupabaseData";
+import ConfirmModal from "./ConfirmModal";
 
 function formatCountdown(milliseconds) {
   const totalSeconds = Math.max(
@@ -29,6 +30,7 @@ export default function MembershipOrderStatus({
   const [now, setNow] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
   const [error, setError] = useState("");
 
   // Membaca status order dan memperbaruinya secara berkala.
@@ -133,13 +135,7 @@ export default function MembershipOrderStatus({
     refunded: "Pembayaran Dikembalikan",
   };
 
-  async function handleCancel() {
-    const confirmed = window.confirm(
-      "Apakah kamu yakin ingin membatalkan pesanan ini?"
-    );
-
-    if (!confirmed) return;
-
+  async function confirmCancelOrder() {
     setIsCancelling(true);
     setError("");
 
@@ -148,7 +144,9 @@ export default function MembershipOrderStatus({
 
       const updatedOrder = await fetchMembershipOrder(orderId);
       setOrder(updatedOrder);
+      setShowCancelModal(false);
     } catch (err) {
+      setShowCancelModal(false);
       setError(
         err.message || "Gagal membatalkan pesanan."
       );
@@ -221,7 +219,7 @@ export default function MembershipOrderStatus({
           {!isTimeExpired && (
             <button
               type="button"
-              onClick={handleCancel}
+              onClick={() => setShowCancelModal(true)}
               disabled={isCancelling}
               className="mt-4 min-h-11 w-full rounded-full border border-red-200 bg-white px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -272,6 +270,18 @@ export default function MembershipOrderStatus({
       <p className="mt-4 break-all border-t border-[#edf0f3] pt-3 text-xs text-[#9aa3ae]">
         Order ID: {order.id}
       </p>
+
+      <ConfirmModal
+        open={showCancelModal}
+        title="Batalkan Pesanan?"
+        description="Pesanan dan kode pembayaran Midtrans ini akan dibatalkan. Kamu tetap bisa memilih paket lagi kapan saja."
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Kembali"
+        tone="danger"
+        isLoading={isCancelling}
+        onConfirm={confirmCancelOrder}
+        onCancel={() => setShowCancelModal(false)}
+      />
     </section>
   );
 }

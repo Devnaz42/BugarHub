@@ -2,10 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminSidebar, { AdminIcon } from "../../components/AdminSidebar";
 import { createAdminTrainerAccount, fetchAdminTrainers, manageAdminTrainerAccount, updateAdminTrainerProfile } from "../../utils/adminTrainerSupabaseData";
 
-function initials(name = "Trainer") {
-  return name.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase();
-}
-
 function displayDate(value) {
   if (!value) return "Tanggal belum tersedia";
   return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -156,7 +152,10 @@ function AdminTrainersPage() {
     try { setTrainers(await fetchAdminTrainers()); } catch (loadError) { setError(loadError.message || "Data trainer gagal dimuat."); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refresh(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refresh]);
   const filtered = useMemo(() => trainers.filter((trainer) => {
     const term = search.trim().toLowerCase();
     return (!term || `${trainer.name} ${trainer.email} ${trainer.specialty}`.toLowerCase().includes(term)) && (statusFilter === "Semua status" || trainer.status === statusFilter);

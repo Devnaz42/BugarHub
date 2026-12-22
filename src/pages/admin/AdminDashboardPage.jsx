@@ -67,7 +67,10 @@ function AdminDashboardPage() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void loadDashboard(); }, [loadDashboard]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadDashboard(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadDashboard]);
 
   const stats = data ? [
     { label: "Total Member", value: data.totalMembers.toLocaleString("id-ID"), note: `${data.activeMembers.toLocaleString("id-ID")} membership aktif`, icon: "users" },
