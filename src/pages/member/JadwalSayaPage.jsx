@@ -237,19 +237,27 @@ export default function JadwalSayaPage() {
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#f56600]">Aktivitas member</p>
             <h1 className="mt-2 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">Jadwal Saya</h1>
-            <p className="mt-3 max-w-2xl text-base leading-7 text-[#737a80] sm:text-lg">Kelas yang sudah kamu pesan akan muncul di sini.</p>
+            <p className="mt-2.5 max-w-2xl text-sm leading-6 text-[#737a80] sm:mt-3 sm:text-lg sm:leading-7">Pantau jadwal sesi Personal Trainer dan reservasi kelas kamu di sini.</p>
           </div>
-          <Link to="/jadwal" className="inline-flex w-fit items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-[#ff6b00]/15 transition hover:bg-[#eb6000] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25">
+          <Link to="/jadwal" className="inline-flex min-h-11 w-fit items-center justify-center gap-2 rounded-full bg-[#ff6b00] px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-[#ff6b00]/15 transition hover:bg-[#eb6000] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/25">
             Cari kelas <Icon name="arrow" className="h-4 w-4" />
           </Link>
         </section>
 
-        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e6e8eb] bg-white px-4 py-3.5 text-sm text-[#202326] shadow-[0_2px_10px_rgba(16,24,40,0.03)] sm:px-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#fff1e6] text-[#ff6b00]">
-              <Icon name="calendar" className="h-4 w-4" />
+        <div className="mt-6 flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#e6e8eb] bg-white px-4 py-3.5 text-xs text-[#202326] shadow-[0_2px_10px_rgba(16,24,40,0.03)] sm:mt-7 sm:gap-3 sm:px-5 sm:text-sm">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#fff1e6] text-[#ff6b00]">
+            <Icon name="calendar" className="h-4 w-4" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-[#f5f6f8] px-3 py-1 font-bold text-[#343b40]">
+              {classLoading ? "Memuat kelas..." : `${activeClassReservations.length} reservasi kelas`}
             </span>
-            <span className="font-bold">{classLoading ? "Memuat reservasi kelas..." : `${activeClassReservations.length} reservasi kelas`} · {ptLoading ? "Memuat booking PT..." : `${ptBookings.length} booking PT`} · <span className="text-[#f56600]">{ptEntitlement.ptCredits} sesi PT tersisa</span></span>
+            <span className="inline-flex items-center rounded-full bg-[#f5f6f8] px-3 py-1 font-bold text-[#343b40]">
+              {ptLoading ? "Memuat PT..." : `${ptBookings.length} booking PT`}
+            </span>
+            <span className="inline-flex items-center rounded-full bg-[#fff1e6] px-3 py-1 font-extrabold text-[#f56600]">
+              {ptEntitlement.ptCredits} sesi PT tersisa
+            </span>
           </div>
         </div>
 
@@ -399,7 +407,7 @@ export default function JadwalSayaPage() {
 
       {cancellationTarget && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172033]/45 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setCancellationTarget(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="member-cancel-title" className="w-full max-w-lg rounded-2xl border border-[#e5e8eb] bg-white p-5 shadow-2xl sm:p-6">
+          <section role="dialog" aria-modal="true" aria-labelledby="member-cancel-title" className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#e5e8eb] bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f56600]">Booking PT</p>

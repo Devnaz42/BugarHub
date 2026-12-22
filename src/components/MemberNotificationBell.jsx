@@ -152,7 +152,7 @@ export default function MemberNotificationBell({
         <section
           role="dialog"
           aria-label="Pusat notifikasi member"
-          className="absolute right-0 top-full z-[70] mt-3 w-[370px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[22px] border border-[#e8e8e8] bg-white shadow-[0_22px_65px_rgba(20,25,30,0.20)]"
+          className="fixed inset-x-3 top-[64px] z-[70] flex max-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-[22px] border border-[#e8e8e8] bg-white shadow-[0_22px_65px_rgba(20,25,30,0.20)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:max-h-none sm:w-[370px]"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-[#eceeef] px-4 py-3.5 sm:px-5">
@@ -201,7 +201,7 @@ export default function MemberNotificationBell({
           </div>
 
           {/* Notification List */}
-          <div className="max-h-[390px] overflow-y-auto divide-y divide-[#f1f2f4]">
+          <div className="min-h-0 flex-1 divide-y divide-[#f1f2f4] overflow-y-auto sm:max-h-[390px]">
             {isLoading ? (
               <div className="px-5 py-8 text-center text-xs font-medium text-[#7a8085]">
                 Memuat notifikasi...

@@ -1274,7 +1274,7 @@ export function MembershipVirtualAccountPage() {
                   Kode Perusahaan (Biller Code)
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-3">
-                  <p className="text-2xl font-black tracking-wider text-[#172033]">
+                  <p className="max-w-full break-all text-[clamp(1.125rem,5.5vw,1.5rem)] font-black tracking-wide tabular-nums text-[#172033] sm:tracking-wider">
                     {chargeData?.billerCode || "-"}
                   </p>
                   {chargeData?.billerCode && (
@@ -1295,7 +1295,7 @@ export function MembershipVirtualAccountPage() {
                   Kode Bayar / Virtual Account Mandiri (Bill Key)
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-3">
-                  <p className="text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
+                  <p className="max-w-full break-all text-[clamp(1.05rem,5vw,1.875rem)] font-black tracking-wide tabular-nums text-[#172033] sm:tracking-wider">
                     {chargeData?.billKey || "-"}
                   </p>
                   {chargeData?.billKey && (
@@ -1344,7 +1344,7 @@ export function MembershipVirtualAccountPage() {
                   )}
 
                   {chargeData?.midtransOrderId && (
-                    <p className="text-xs text-[#8a95a3]">
+                    <p className="break-all text-xs text-[#8a95a3]">
                       Ref Midtrans: {chargeData.midtransOrderId}
                     </p>
                   )}
@@ -1357,7 +1357,7 @@ export function MembershipVirtualAccountPage() {
                 Nomor Virtual Account {selectedChannel.id}
               </p>
 
-              <p className="mt-3 text-2xl font-black tracking-wider text-[#172033] sm:text-3xl">
+              <p className="mt-3 max-w-full break-all text-[clamp(1.05rem,4.9vw,1.875rem)] font-black tracking-wide tabular-nums text-[#172033] sm:tracking-wider">
                 {chargeData?.vaNumber || "-"}
               </p>
 
@@ -1373,7 +1373,7 @@ export function MembershipVirtualAccountPage() {
               )}
 
               {chargeData?.midtransOrderId && (
-                <p className="mt-3 text-xs text-[#8a95a3]">
+                <p className="mt-3 break-all text-xs text-[#8a95a3]">
                   Ref Midtrans: {chargeData.midtransOrderId}
                 </p>
               )}

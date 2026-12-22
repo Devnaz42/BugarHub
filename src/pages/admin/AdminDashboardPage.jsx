@@ -83,7 +83,7 @@ function AdminDashboardPage() {
     <main className="min-h-screen bg-[#f8fafc] text-[#263346] md:flex">
       <AdminSidebar />
       <div className="min-w-0 flex-1">
-        <header className="flex h-[70px] items-center border-b border-[#e5e9ef] bg-white px-5 sm:px-8 lg:px-10">
+        <header className="hidden h-[70px] items-center border-b border-[#e5e9ef] bg-white px-5 sm:px-8 md:flex lg:px-10">
           <div className="flex items-center gap-3 text-sm"><span className="text-[#8a97aa]">Workspace</span><AdminIcon name="chevron" className="h-4 w-4 text-[#9aa5b4]" /><span className="font-semibold text-[#263346]">Dashboard</span></div>
         </header>
         <div className="mx-auto max-w-[1600px] px-5 pb-6 pt-7 sm:px-8 lg:px-10 lg:pt-8">

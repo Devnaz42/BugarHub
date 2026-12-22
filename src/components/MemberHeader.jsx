@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Logo from "./Logo";
+import HamburgerButton from "./HamburgerButton";
 import { readDemoMember, DEMO_MEMBER_SESSION_KEY } from "../utils/demoData";
 import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
@@ -36,6 +37,7 @@ function SmallIcon({ name, className = "h-5 w-5" }) {
     logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
     pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
     mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></>,
+    menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
   };
 
@@ -81,6 +83,7 @@ export default function MemberHeader() {
   const [member, setMember] = useState(readDemoMember);
   const [membershipStatus, setMembershipStatus] = useState("loading");
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileServicesOpen, setProfileServicesOpen] = useState(false);
@@ -259,6 +262,7 @@ export default function MemberHeader() {
         setProfileServicesOpen(false);
         setShowContact(false);
         setServicesOpen(false);
+        setMobileMenuOpen(false);
       }
     }
 
@@ -290,16 +294,25 @@ export default function MemberHeader() {
 
   return (
     <>
-      <header className="relative z-40 border-b border-[#e7e8ea] bg-white">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3 sm:px-8 lg:flex-nowrap lg:px-10 xl:px-14">
-          <div className="flex w-fit shrink-0 items-center rounded-lg focus-within:outline-none focus-within:ring-4 focus-within:ring-[#ff6b00]/20">
+      <header className="sticky top-0 z-40 border-b border-[#e7e8ea] bg-white/95 backdrop-blur-xs lg:relative lg:bg-white">
+        <div className="mx-auto flex max-w-[1440px] items-center gap-x-2 px-3.5 py-2.5 sm:gap-x-6 sm:px-8 sm:py-3 lg:flex-nowrap lg:px-10 xl:px-14">
+          <div className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-lg focus-within:outline-none focus-within:ring-4 focus-within:ring-[#ff6b00]/20">
+            <HamburgerButton
+              open={mobileMenuOpen}
+              onClick={() => {
+                setMobileMenuOpen((value) => !value);
+                setNotifOpen(false);
+                setProfileOpen(false);
+              }}
+              className="lg:hidden"
+            />
             {/* Logo component already contains its own home link; don't wrap it in another anchor. */}
-            <Logo />
+            <Logo className="gap-1.5 sm:gap-2.5" />
           </div>
 
-          <nav aria-label="Navigasi member" className="order-3 flex w-full flex-wrap items-center gap-1.5 py-1 lg:order-none lg:w-auto lg:flex-1 lg:justify-center lg:gap-2">
-            <NavLink to="/dashboard" end className={({ isActive }) => `shrink-0 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:px-5 ${isActive ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}>
-              <SmallIcon name="dashboard" className="hidden h-4 w-4 sm:block" />Dashboard
+          <nav aria-label="Navigasi member" className="hidden items-center lg:flex lg:flex-1 lg:justify-center lg:gap-2">
+            <NavLink to="/dashboard" end className={({ isActive }) => `inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 ${isActive ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}>
+              <SmallIcon name="dashboard" className="h-4 w-4" />Dashboard
             </NavLink>
 
             <div
@@ -329,7 +342,7 @@ export default function MemberHeader() {
                   );
                 }}
                 onFocus={() => setServicesOpen(true)}
-                className={`shrink-0 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:px-5 ${isServiceActive || servicesOpen ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}
+                className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 ${isServiceActive || servicesOpen ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}
               >
                 Layanan
                 {pendingOrder && (
@@ -383,12 +396,12 @@ export default function MemberHeader() {
               )}
             </div>
 
-            <NavLink to="/jadwal-saya" className={({ isActive }) => `shrink-0 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:px-5 ${isActive ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}>
-              <SmallIcon name="list" className="hidden h-4 w-4 sm:block" />Jadwal Saya
+            <NavLink to="/jadwal-saya" className={({ isActive }) => `inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 ${isActive ? "border-[#ff6b00] bg-[#fff0e5] text-[#f56600]" : "border-transparent text-[#697077] hover:border-[#e7e8e7] hover:bg-white hover:text-[#202326]"}`}>
+              <SmallIcon name="list" className="h-4 w-4" />Jadwal Saya
             </NavLink>
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <MemberNotificationBell
               member={member}
               pendingOrder={pendingOrder}
@@ -414,15 +427,15 @@ export default function MemberHeader() {
                 setProfileServicesOpen(false);
                 setNotifOpen(false);
               }}
-              className={`flex max-w-[230px] items-center gap-2 rounded-full border bg-white py-1.5 pl-1.5 pr-2.5 shadow-sm transition hover:border-[#ffc49e] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:gap-3 sm:py-2 sm:pl-2 sm:pr-3.5 ${profileOpen ? "border-[#ffc49e] ring-2 ring-[#ff6b00]/10" : "border-[#e6e7e8]"}`}
+              className={`flex items-center gap-1.5 rounded-full border bg-white p-1 shadow-sm transition hover:border-[#ffc49e] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:max-w-[230px] sm:gap-3 sm:py-2 sm:pl-2 sm:pr-3.5 ${profileOpen ? "border-[#ffc49e] ring-2 ring-[#ff6b00]/10" : "border-[#e6e7e8]"}`}
             >
               <MemberAvatar member={member} className="h-8 w-8 sm:h-9 sm:w-9" />
-              <span className="max-w-[110px] truncate text-xs font-bold text-[#202326] sm:max-w-[155px] sm:text-sm">{member.name}</span>
-              <SmallIcon name="chevron" className={`h-3.5 w-3.5 shrink-0 text-[#70767c] transition-transform ${profileOpen ? "rotate-180" : ""}`} />
+              <span className="hidden max-w-[155px] truncate text-sm font-bold text-[#202326] sm:inline">{member.name}</span>
+              <SmallIcon name="chevron" className={`hidden h-3.5 w-3.5 shrink-0 text-[#70767c] transition-transform sm:block ${profileOpen ? "rotate-180" : ""}`} />
             </button>
 
             {profileOpen && (
-              <div role="menu" aria-label="Menu profil member" className="absolute right-0 top-full z-[70] mt-3 w-[350px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[22px] border border-[#e8e8e8] bg-white shadow-[0_22px_65px_rgba(20,25,30,0.20)]">
+              <div role="menu" aria-label="Menu profil member" className="fixed inset-x-3 top-[64px] z-[70] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-[22px] border border-[#e8e8e8] bg-white shadow-[0_22px_65px_rgba(20,25,30,0.20)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:max-h-[calc(100dvh-6rem)] sm:w-[350px]">
                 <div className="p-4 sm:p-5">
                   <div className="flex items-start gap-3">
                     <MemberAvatar member={member} className="h-14 w-14 sm:h-16 sm:w-16" />
@@ -580,6 +593,144 @@ export default function MemberHeader() {
           </div>
         </div>
       </header>
+
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-[95] flex bg-slate-900/45 backdrop-blur-[2px] lg:hidden"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMobileMenuOpen(false);
+          }}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu navigasi member"
+            className="flex h-full w-[280px] max-w-[84vw] flex-col rounded-r-[26px] bg-white px-4 pb-5 pt-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#edf0f4] pb-3.5">
+              <div className="min-w-0">
+                <Logo className="gap-2" />
+                <div className="mt-2">
+                  <MemberStatusPill
+                    icon={membershipStatus === "active" ? "bolt" : undefined}
+                    tone={
+                      membershipStatus === "active"
+                        ? "active"
+                        : membershipStatus === "inactive"
+                          ? "muted"
+                          : "brand"
+                    }
+                    label={
+                      membershipStatus === "active"
+                        ? "Membership Aktif"
+                        : membershipStatus === "inactive"
+                          ? "Membership Nonaktif"
+                          : membershipStatus === "loading"
+                            ? "Memuat..."
+                            : "Member"
+                    }
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Tutup menu"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#738198] transition hover:bg-[#f6f8fb] hover:text-[#202326]"
+              >
+                <SmallIcon name="close" className="h-5 w-5" />
+              </button>
+            </div>
+
+            <nav aria-label="Navigasi mobile member" className="mt-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
+              <PendingPaymentNotice
+                member={member}
+                variant="compact"
+                className="mb-2"
+                onNavigate={() => setMobileMenuOpen(false)}
+              />
+
+              <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#a2adbc]">Utama</p>
+              <NavLink
+                to="/dashboard"
+                end
+                onClick={() => setMobileMenuOpen(false)}
+                className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? "bg-[#fff0e5] text-[#f56600]" : "text-[#30363b] hover:bg-[#faf7f4]"}`}
+              >
+                <SmallIcon name="dashboard" className="h-5 w-5 shrink-0" />
+                <span>Dashboard</span>
+              </NavLink>
+              <NavLink
+                to="/jadwal-saya"
+                onClick={() => setMobileMenuOpen(false)}
+                className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? "bg-[#fff0e5] text-[#f56600]" : "text-[#30363b] hover:bg-[#faf7f4]"}`}
+              >
+                <SmallIcon name="list" className="h-5 w-5 shrink-0" />
+                <span>Jadwal Saya</span>
+              </NavLink>
+
+              <p className="mt-3 px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#a2adbc]">Layanan</p>
+              {serviceItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? "bg-[#fff0e5] text-[#f56600]" : "text-[#30363b] hover:bg-[#faf7f4]"}`}
+                >
+                  <SmallIcon name={item.icon} className="h-5 w-5 shrink-0" />
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+
+              <p className="mt-3 px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#a2adbc]">Akun</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowContact(true);
+                }}
+                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#30363b] transition hover:bg-[#faf7f4]"
+              >
+                <SmallIcon name="contact" className="h-5 w-5 shrink-0" />
+                <span>Contact Admin</span>
+              </button>
+              <NavLink
+                to="/settings"
+                onClick={() => setMobileMenuOpen(false)}
+                className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? "bg-[#fff0e5] text-[#f56600]" : "text-[#30363b] hover:bg-[#faf7f4]"}`}
+              >
+                <SmallIcon name="settings" className="h-5 w-5 shrink-0" />
+                <span>Settings</span>
+              </NavLink>
+            </nav>
+
+            <div className="mt-auto border-t border-[#e7eaf0] pt-3">
+              <Link
+                to="/profile"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-[#faf7f4]"
+              >
+                <MemberAvatar member={member} className="h-10 w-10" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-bold text-[#202326]">{member.name}</span>
+                  <span className="mt-0.5 block text-[11px] font-semibold text-[#f56600]">Edit profil</span>
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void handleLogout();
+                }}
+                className="mt-1.5 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-[#d92d20] transition hover:bg-[#fff0f0]"
+              >
+                <SmallIcon name="logout" className="h-4 w-4" /> Log out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {showContact && (
         <div

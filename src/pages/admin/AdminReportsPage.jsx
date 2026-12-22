@@ -74,9 +74,9 @@ function AdminReportsPage() {
   ] : [];
 
   return <main className="min-h-screen bg-[#f8fafc] text-[#263346] md:flex">
-    <div className="print:hidden"><AdminSidebar /></div>
+    <div className="contents print:hidden"><AdminSidebar /></div>
     <div className="min-w-0 flex-1">
-      <header className="flex h-[70px] items-center border-b border-[#e5e9ef] bg-white px-5 sm:px-8 lg:px-10 print:hidden"><div className="flex items-center gap-3 text-sm"><span className="text-[#8a97aa]">Workspace</span><AdminIcon name="chevron" className="h-4 w-4 text-[#9aa5b4]" /><span className="font-semibold text-[#263346]">Laporan</span></div></header>
+      <header className="hidden h-[70px] items-center border-b border-[#e5e9ef] bg-white px-5 sm:px-8 md:flex lg:px-10 print:hidden"><div className="flex items-center gap-3 text-sm"><span className="text-[#8a97aa]">Workspace</span><AdminIcon name="chevron" className="h-4 w-4 text-[#9aa5b4]" /><span className="font-semibold text-[#263346]">Laporan</span></div></header>
       <div className="mx-auto max-w-[1600px] px-5 pb-6 pt-7 sm:px-8 lg:px-10 lg:pt-8">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div><h1 className="text-2xl font-extrabold tracking-tight text-[#263346] sm:text-[30px]">Laporan Keuangan &amp; Analytics</h1><p className="mt-2 text-sm text-[#7b899e]">Pendapatan dari order yang berstatus lunas di database.</p></div>

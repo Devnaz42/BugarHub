@@ -339,12 +339,12 @@ function BookPTPage() {
                 <div className="absolute bottom-3 left-3 rounded-full border border-white/70 bg-white/90 px-3 py-1.5 text-xs font-bold text-[#34383b] backdrop-blur">Personal Trainer</div>
               </div>
               <div className="flex min-w-0 flex-1 flex-col p-5 sm:p-6 lg:p-7">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
+                  <div className="min-w-0">
                     <p className="text-sm font-bold uppercase tracking-[0.1em] text-[#f56600]">{coach.focus}</p>
                     <h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{coach.name}</h2>
                   </div>
-                  <div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#fff5ed] px-2.5 py-2 text-sm font-extrabold text-[#24282b]">
+                  <div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#fff5ed] px-2.5 py-2 text-xs font-extrabold text-[#24282b] sm:text-sm">
                     <Icon name="star" className="h-4 w-4 fill-[#ff9a24] text-[#ff9a24]" />
                     {coach.rating == null ? "Belum ada rating" : Number(coach.rating).toFixed(1)}
                   </div>
@@ -370,7 +370,7 @@ function BookPTPage() {
         <section className="mt-7 flex flex-col gap-4 rounded-[24px] border border-[#ff6b00] bg-[#fff5ed] p-5 sm:flex-row sm:items-center sm:gap-5 sm:p-6 lg:mt-8 lg:p-7">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#ff6b00] text-white sm:h-16 sm:w-16"><Icon name="gift" className="h-7 w-7 sm:h-8 sm:w-8" /></div>
           <div><p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#f56600]">Membership & sesi latihan</p><h2 className="mt-1 text-lg font-extrabold leading-snug sm:text-xl">Membership aktif dan sesi PT adalah dua hal berbeda</h2><p className="mt-1 text-sm leading-6 text-[#737a80] sm:text-base">Pastikan membership aktif dan saldo sesi tersedia sebelum membuat booking.</p></div>
-          <Link to="/dashboard" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-[#ffc49e] bg-white px-5 py-3 text-sm font-bold text-[#c95700] transition hover:bg-[#ffeadb] sm:ml-auto">Lihat membership <Icon name="arrow" className="h-4 w-4" /></Link>
+          <Link to="/membership" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-[#ffc49e] bg-white px-5 py-3 text-sm font-bold text-[#c95700] transition hover:bg-[#ffeadb] sm:ml-auto">Lihat membership <Icon name="arrow" className="h-4 w-4" /></Link>
         </section>
       </div>
 

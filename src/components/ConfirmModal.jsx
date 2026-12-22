@@ -39,7 +39,7 @@ export default function ConfirmModal({
       }}
     >
       <div
-        className="w-full max-w-[420px] rounded-2xl border border-[#e5e9ef] bg-white p-6 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl border border-[#e5e9ef] bg-white p-6 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3.5">
