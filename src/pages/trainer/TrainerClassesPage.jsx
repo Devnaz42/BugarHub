@@ -614,13 +614,18 @@ export default function TrainerClassesPage() {
   const [editingClass, setEditingClass] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeType, setNoticeType] = useState("success");
+  const showNotice = (text, type = "success") => {
+    setNoticeType(type);
+    setNotice(text);
+  };
   const [permissionRequests, setPermissionRequests] = useState([]);
 
   const refreshPermissionRequests = useCallback(async () => {
     try {
       setPermissionRequests(await getTrainerPermissionRequests());
     } catch (error) {
-      setNotice(error.message || "Gagal mengambil riwayat permintaan izin.");
+      showNotice(error.message || "Gagal mengambil riwayat permintaan izin.", "error");
     }
   }, []);
 
@@ -654,7 +659,7 @@ const refreshData = useCallback(async (silent = false) => {
       setClassReservations(rows);
     } catch (error) {
       setClassReservations([]);
-      setNotice(error.message || "Gagal mengambil daftar peserta kelas.");
+      showNotice(error.message || "Gagal mengambil daftar peserta kelas.", "error");
     } finally {
       setParticipantsLoading(false);
     }
@@ -734,7 +739,7 @@ useEffect(() => {
           current.map((item) => item.id === updated.id ? updated : item)
         );
 
-        setNotice("Perubahan kelas berhasil disimpan.");
+        showNotice("Perubahan kelas berhasil disimpan.");
       } else {
         const created = await createClassRecord({
           ...input,
@@ -747,7 +752,7 @@ useEffect(() => {
           )
         );
 
-        setNotice(
+        showNotice(
           "Jadwal berhasil dibuat sebagai Draft. Admin perlu memublikasikan kelas sebelum dapat dilihat Member."
         );
       }
@@ -756,7 +761,7 @@ useEffect(() => {
       setShowCreateModal(false);
       setClassReservations([]);
     } catch (error) {
-      setNotice(error.message || "Gagal menyimpan jadwal kelas.");
+      showNotice(error.message || "Gagal menyimpan jadwal kelas.", "error");
     } finally {
       setIsSaving(false);
     }
@@ -772,11 +777,11 @@ useEffect(() => {
     try {
       const result = await requestTrainerPermission(trainer, category);
       await refreshPermissionRequests();
-      if (result.ok) setNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
-      else if (result.reason === "already_pending") setNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`);
-      else setNotice(`Akunmu sudah memiliki izin ${category}.`);
+      if (result.ok) showNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
+      else if (result.reason === "already_pending") showNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`, "error");
+      else showNotice(`Akunmu sudah memiliki izin ${category}.`, "error");
     } catch (error) {
-      setNotice(error.message || "Permintaan izin gagal dikirim.");
+      showNotice(error.message || "Permintaan izin gagal dikirim.", "error");
     }
   }
 
@@ -809,8 +814,12 @@ useEffect(() => {
     >
       {notice && (
         <div
-          role="status"
-          className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#cfeedd] bg-[#f0fbf5] px-4 py-3 text-sm text-[#176b43]"
+          role={noticeType === "error" ? "alert" : "status"}
+          className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            noticeType === "error"
+              ? "border-[#fecdd3] bg-[#fff1f2] text-[#b42318]"
+              : "border-[#cfeedd] bg-[#f0fbf5] text-[#176b43]"
+          }`}
         >
           <span>{notice}</span>
           <button

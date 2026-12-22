@@ -53,6 +53,22 @@ function TrainerDashboardPage() {
   const [classReservations, setClassReservations] = useState([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState(true);
   const [bookingError, setBookingError] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Sesi terkonfirmasi dianggap masih aktif hanya bila waktu selesainya belum lewat.
+  const isUpcomingConfirmed = (item) => {
+    if (item.status !== "confirmed") return false;
+    const date = String(item.date || "").slice(0, 10);
+    const end = String(item.endTime || item.startTime || "").slice(0, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return true;
+    const endMs = new Date(`${date}T${end}:00`).getTime();
+    return !Number.isFinite(endMs) || endMs > nowMs;
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -105,7 +121,7 @@ function TrainerDashboardPage() {
     return date.getMonth() === today.getMonth() && date.getFullYear() === today.getFullYear();
   });
 
-  const confirmedCount = sessions.filter((item) => item.status === "confirmed").length;
+  const confirmedCount = sessions.filter(isUpcomingConfirmed).length;
   const classParticipantCount = classReservations.filter(
     (item) =>
       item.reservationType === "trainer_class" &&

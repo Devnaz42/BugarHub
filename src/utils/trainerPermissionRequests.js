@@ -34,7 +34,13 @@ export async function requestTrainerProfileChange(trainer, proposedProfile) {
         email: String(proposedProfile.email).trim().toLowerCase(),
         phone: String(proposedProfile.phone || "").trim(),
         bio: String(proposedProfile.bio || "").trim(),
-        avatar: proposedProfile.avatar || "",
+        // Foto profil disimpan langsung lewat POST /trainer/profile/avatar.
+        // Jangan kirim Base64 (data:...) atau nilai > 500 karakter agar pengajuan tidak ditolak validasi.
+        ...(() => {
+          const avatar = String(proposedProfile.avatar || "").trim();
+          const isUsableAvatar = avatar && !avatar.toLowerCase().startsWith("data:") && avatar.length <= 500;
+          return isUsableAvatar ? { avatar } : {};
+        })(),
       },
     });
     return { ok: true, request: data?.request };

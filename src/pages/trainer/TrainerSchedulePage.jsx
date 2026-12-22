@@ -291,6 +291,11 @@ function TrainerSchedulePage() {
   const [cancellationReason, setCancellationReason] = useState("");
   const [isSubmittingCancellation, setIsSubmittingCancellation] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeType, setNoticeType] = useState("success");
+  const showNotice = (text, type = "success") => {
+    setNoticeType(type);
+    setNotice(text);
+  };
   const [trainerFocus, setTrainerFocus] = useState(() => specializationLabel(trainer?.specialties));
 
   useEffect(() => {
@@ -399,13 +404,13 @@ function TrainerSchedulePage() {
       });
 
       await refreshSchedule();
-      setNotice(
+      showNotice(
         `Permintaan pembatalan sesi ${cancellationTarget.member || "Member"} berhasil dikirim kepada Admin. PT Credits dikembalikan jika pembatalan disetujui.`,
       );
       setCancellationTarget(null);
       setCancellationReason("");
     } catch (error) {
-      setNotice(error.message || "Gagal mengajukan pembatalan sesi.");
+      showNotice(error.message || "Gagal mengajukan pembatalan sesi.", "error");
     } finally {
       setIsSubmittingCancellation(false);
     }
@@ -414,7 +419,7 @@ function TrainerSchedulePage() {
   return (
     <TrainerPageLayout title="Jadwal" showHeading>
       {notice && (
-        <div role="status" aria-live="polite" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-[#cfeedd] bg-[#f0fbf5] px-4 py-3 text-sm text-[#176b43]">
+        <div aria-live="polite" role={noticeType === "error" ? "alert" : "status"} className={`mb-4 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${noticeType === "error" ? "border-[#fecdd3] bg-[#fff1f2] text-[#b42318]" : "border-[#cfeedd] bg-[#f0fbf5] text-[#176b43]"}`}>
           <span>{notice}</span>
           <button type="button" onClick={() => setNotice("")} aria-label="Tutup pemberitahuan" className="font-bold">×</button>
         </div>
