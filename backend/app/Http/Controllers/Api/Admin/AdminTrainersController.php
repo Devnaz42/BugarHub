@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Exceptions\ApiBusinessException;
 use App\Http\Controllers\Controller;
+use App\Services\Auth\ProfileRepository;
 use App\Services\Supabase\SupabaseAuthAdminService;
 use App\Services\Supabase\SupabaseStorageService;
 use App\Support\PgArray;
@@ -300,6 +301,8 @@ class AdminTrainersController extends Controller
                     ->where('user_id', $trainerId)
                     ->update(['status' => $status]);
             });
+
+            ProfileRepository::forgetCache($trainerId);
 
             return response()->json([
                 'trainerId' => $trainerId,

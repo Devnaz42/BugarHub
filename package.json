@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:backend": "php backend/artisan serve --host=127.0.0.1 --port=8000",
+    "dev:all": "node scripts/dev-all.mjs",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"

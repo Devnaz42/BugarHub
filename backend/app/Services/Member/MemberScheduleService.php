@@ -3,6 +3,7 @@
 namespace App\Services\Member;
 
 use App\Exceptions\ApiBusinessException;
+use App\Services\Membership\MembershipOrderService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -117,6 +118,8 @@ class MemberScheduleService
                 'joined_at' => $joinedAt,
             ]);
 
+            MembershipOrderService::forgetMemberCache($memberId);
+
             return [
                 'id' => $reservationId,
                 'class_id' => $classId,
@@ -177,6 +180,8 @@ class MemberScheduleService
                     ->where('id', $reservation->class_id)
                     ->update(['enrolled_count' => $nextCount]);
             }
+
+            MembershipOrderService::forgetMemberCache((string) $reservation->member_id);
         });
     }
 
@@ -289,6 +294,8 @@ class MemberScheduleService
                 'created_at' => $createdAt,
             ]);
 
+            MembershipOrderService::forgetMemberCache($memberId);
+
             return [
                 'id' => $bookingId,
                 'trainerId' => $input['trainer_id'],
@@ -356,6 +363,8 @@ class MemberScheduleService
                     'status' => 'cancellation_requested',
                     'cancellation_reason' => $normalizedReason,
                 ]);
+
+            MembershipOrderService::forgetMemberCache($memberId);
         });
     }
 

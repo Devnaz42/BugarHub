@@ -1,14 +1,5 @@
-import { apiGetMe, getAccessToken, getStoredAuthUser } from "../lib/apiClient";
-import {
-  fetchMemberClassReservations,
-  fetchPublishedClasses,
-} from "./classSupabaseData";
-import { fetchMemberPTBookings } from "./jadwalSayaSupabaseData";
-import { fetchMemberMembershipData } from "./membershipSupabaseData";
-import {
-  DEFAULT_MEMBER_SETTINGS,
-  fetchCurrentMemberSettings,
-} from "./memberSettingsSupabaseData";
+import { apiRequest, getAccessToken } from "../lib/apiClient";
+import { DEFAULT_MEMBER_SETTINGS } from "./memberSettingsSupabaseData";
 
 export const MEMBER_SETTINGS_UPDATED_EVENT = "bugarhub-member-settings-updated";
 export const MEMBER_SCHEDULE_UPDATED_EVENT = "bugarhub-member-schedule-updated";
@@ -173,17 +164,17 @@ export async function fetchMemberNotificationContext() {
     };
   }
 
-  let userId = getStoredAuthUser()?.id || null;
-  if (!userId) {
-    try {
-      const me = await apiGetMe();
-      userId = me?.id || null;
-    } catch {
-      userId = null;
-    }
-  }
-
-  if (!userId) {
+  try {
+    const data = await apiRequest("/member/notifications/context");
+    return {
+      userId: data?.userId || null,
+      settings: data?.settings || { ...DEFAULT_MEMBER_SETTINGS },
+      reservations: data?.reservations || [],
+      publishedClasses: data?.publishedClasses || [],
+      ptBookings: data?.ptBookings || [],
+      membershipData: data?.membershipData || null,
+    };
+  } catch {
     return {
       userId: null,
       settings: { ...DEFAULT_MEMBER_SETTINGS },
@@ -193,38 +184,6 @@ export async function fetchMemberNotificationContext() {
       membershipData: null,
     };
   }
-
-  const [
-    settingsResult,
-    reservationsResult,
-    classesResult,
-    ptBookingsResult,
-    membershipResult,
-  ] = await Promise.allSettled([
-    fetchCurrentMemberSettings(),
-    fetchMemberClassReservations(),
-    fetchPublishedClasses(),
-    fetchMemberPTBookings(),
-    fetchMemberMembershipData(),
-  ]);
-
-  return {
-    userId,
-    settings:
-      settingsResult.status === "fulfilled"
-        ? settingsResult.value
-        : { ...DEFAULT_MEMBER_SETTINGS },
-    reservations:
-      reservationsResult.status === "fulfilled"
-        ? reservationsResult.value
-        : [],
-    publishedClasses:
-      classesResult.status === "fulfilled" ? classesResult.value : [],
-    ptBookings:
-      ptBookingsResult.status === "fulfilled" ? ptBookingsResult.value : [],
-    membershipData:
-      membershipResult.status === "fulfilled" ? membershipResult.value : null,
-  };
 }
 
 export function buildMemberNotifications({

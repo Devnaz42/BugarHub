@@ -104,6 +104,13 @@ class MemberModuleTest extends TestCase
             ->assertOk()
             ->assertJsonPath('settings.weeklyReport', false)
             ->assertJsonPath('settings.workoutTips', true);
+
+        // Endpoint gabungan notifikasi member mengembalikan seluruh konteks dalam 1 request
+        $this->withToken($token)
+            ->getJson('/api/member/notifications/context')
+            ->assertOk()
+            ->assertJsonStructure(['userId', 'settings', 'reservations', 'publishedClasses', 'ptBookings', 'membershipData'])
+            ->assertJsonPath('settings.workoutTips', true);
     }
 
     public function test_member_class_booking_and_cancellation_flow(): void

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Auth\ProfileRepository;
 use App\Services\Supabase\SupabaseAuthAdminService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -86,6 +87,8 @@ class AdminMembersController extends Controller
             ->where('id', $memberId)
             ->where('role', 'member')
             ->update(['status' => $status]);
+
+        ProfileRepository::forgetCache($memberId);
 
         return response()->json([
             'message' => 'Status akun Member berhasil diperbarui.',

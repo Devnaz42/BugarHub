@@ -60,7 +60,10 @@ export function useMemberNotifications({ pendingOrder = null } = {}) {
       }
     }
 
-    loadInitial();
+    // Tunda fetch awal lonceng notifikasi sedikit agar konten utama halaman (misal status membership Dashboard) diproses lebih dulu.
+    const initialTimer = window.setTimeout(() => {
+      void loadInitial();
+    }, 250);
 
     const handleSettingsUpdated = (event) => {
       if (event.detail) {
@@ -95,6 +98,7 @@ export function useMemberNotifications({ pendingOrder = null } = {}) {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(initialTimer);
       window.removeEventListener(
         MEMBER_SETTINGS_UPDATED_EVENT,
         handleSettingsUpdated

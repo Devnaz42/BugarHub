@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Member;
 
 use App\Http\Controllers\Controller;
+use App\Services\Membership\MembershipOrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,8 @@ class MemberSettingsController extends Controller
             ->select(['user_id', 'weekly_report', 'class_reminders', 'workout_tips', 'account_alerts'])
             ->where('user_id', $authUser['id'])
             ->first();
+
+        MembershipOrderService::forgetMemberCache((string) $authUser['id']);
 
         return response()->json([
             'message' => 'Preferensi berhasil disimpan.',

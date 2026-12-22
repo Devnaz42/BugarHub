@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\Member\MemberClassController;
 use App\Http\Controllers\Api\Member\MemberMembershipController;
+use App\Http\Controllers\Api\Member\MemberNotificationController;
 use App\Http\Controllers\Api\Member\MemberProfileController;
 use App\Http\Controllers\Api\Member\MemberPtBookingController;
 use App\Http\Controllers\Api\Member\MemberSettingsController;
@@ -51,6 +52,7 @@ Route::prefix('member')
 
         Route::get('/settings', [MemberSettingsController::class, 'show'])->name('api.member.settings.show');
         Route::put('/settings', [MemberSettingsController::class, 'update'])->name('api.member.settings.update');
+        Route::get('/notifications/context', [MemberNotificationController::class, 'context'])->name('api.member.notifications.context');
 
         Route::get('/classes', [MemberClassController::class, 'index'])->name('api.member.classes.index');
         Route::post('/classes/{classId}/book', [MemberClassController::class, 'book'])->name('api.member.classes.book');

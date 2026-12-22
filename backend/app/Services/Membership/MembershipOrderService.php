@@ -4,6 +4,7 @@ namespace App\Services\Membership;
 
 use App\Exceptions\ApiBusinessException;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -12,6 +13,17 @@ class MembershipOrderService
 {
     private const GYM_TIMEZONE = 'Asia/Makassar';
     private const ORDER_EXPIRY_MINUTES = 15;
+    private const CATALOG_CACHE_KEY = 'membership:catalog:v1';
+    private const CATALOG_CACHE_TTL = 300;
+    private const MEMBER_DATA_CACHE_TTL = 20;
+    private const PENDING_ORDER_CACHE_TTL = 15;
+
+    public static function forgetMemberCache(string $memberId): void
+    {
+        Cache::forget("member:membership_data:{$memberId}");
+        Cache::forget("member:pending_order:{$memberId}");
+        Cache::forget("member:notifications_context:{$memberId}");
+    }
 
     /**
      * Mengambil katalog paket Membership dan paket Token PT yang aktif.
@@ -20,28 +32,36 @@ class MembershipOrderService
      */
     public function getCatalog(): array
     {
-        $plans = DB::table('membership_plans')
-            ->select(['id', 'name', 'description', 'duration_days', 'price', 'benefits', 'bonus_tokens'])
-            ->where('is_active', true)
-            ->orderBy('price')
-            ->get()
-            ->map(fn (object $row): array => $this->mapMembershipPlan($row))
-            ->values()
-            ->all();
+        $loader = function (): array {
+            $plans = DB::table('membership_plans')
+                ->select(['id', 'name', 'description', 'duration_days', 'price', 'benefits', 'bonus_tokens'])
+                ->where('is_active', true)
+                ->orderBy('price')
+                ->get()
+                ->map(fn (object $row): array => $this->mapMembershipPlan($row))
+                ->values()
+                ->all();
 
-        $tokenPacks = DB::table('pt_token_packages')
-            ->select(['id', 'name', 'token_amount', 'price'])
-            ->where('is_active', true)
-            ->orderBy('token_amount')
-            ->get()
-            ->map(fn (object $row): array => $this->mapTokenPackage($row))
-            ->values()
-            ->all();
+            $tokenPacks = DB::table('pt_token_packages')
+                ->select(['id', 'name', 'token_amount', 'price'])
+                ->where('is_active', true)
+                ->orderBy('token_amount')
+                ->get()
+                ->map(fn (object $row): array => $this->mapTokenPackage($row))
+                ->values()
+                ->all();
 
-        return [
-            'membershipPlans' => $plans,
-            'ptTokenPacks' => $tokenPacks,
-        ];
+            return [
+                'membershipPlans' => $plans,
+                'ptTokenPacks' => $tokenPacks,
+            ];
+        };
+
+        if (app()->runningUnitTests()) {
+            return $loader();
+        }
+
+        return Cache::remember(self::CATALOG_CACHE_KEY, self::CATALOG_CACHE_TTL, $loader);
     }
 
     /**
@@ -51,49 +71,57 @@ class MembershipOrderService
      */
     public function getMemberMembershipData(string $memberId): array
     {
-        $entitlement = DB::table('member_entitlements')
-            ->select(['member_id', 'pt_credits', 'updated_at'])
-            ->where('member_id', $memberId)
-            ->first();
+        $loader = function () use ($memberId): array {
+            $entitlement = DB::table('member_entitlements')
+                ->select(['member_id', 'pt_credits', 'updated_at'])
+                ->where('member_id', $memberId)
+                ->first();
 
-        $accounts = DB::table('membership_accounts')
-            ->select(['id', 'plan_id', 'plan_name', 'status', 'started_at', 'expires_at', 'source_order_id', 'created_at'])
-            ->where('member_id', $memberId)
-            ->orderByDesc('expires_at')
-            ->orderByDesc('created_at')
-            ->get();
+            $accounts = DB::table('membership_accounts')
+                ->select(['id', 'plan_id', 'plan_name', 'status', 'started_at', 'expires_at', 'source_order_id', 'created_at'])
+                ->where('member_id', $memberId)
+                ->orderByDesc('expires_at')
+                ->orderByDesc('created_at')
+                ->get();
 
-        $now = CarbonImmutable::now();
-        $activeRecord = $accounts->first(static function (object $record) use ($now): bool {
-            if ((string) $record->status !== 'active') {
-                return false;
-            }
+            $now = CarbonImmutable::now();
+            $activeRecord = $accounts->first(static function (object $record) use ($now): bool {
+                if ((string) $record->status !== 'active') {
+                    return false;
+                }
 
-            if (empty($record->started_at) || empty($record->expires_at)) {
-                return false;
-            }
+                if (empty($record->started_at) || empty($record->expires_at)) {
+                    return false;
+                }
 
-            $startedAt = CarbonImmutable::parse((string) $record->started_at);
-            $expiresAt = CarbonImmutable::parse((string) $record->expires_at);
+                $startedAt = CarbonImmutable::parse((string) $record->started_at);
+                $expiresAt = CarbonImmutable::parse((string) $record->expires_at);
 
-            return $startedAt->lessThanOrEqualTo($now) && $expiresAt->greaterThan($now);
-        });
+                return $startedAt->lessThanOrEqualTo($now) && $expiresAt->greaterThan($now);
+            });
 
-        return [
-            'memberId' => $memberId,
-            'membershipStatus' => $activeRecord !== null ? 'active' : 'inactive',
-            'ptCredits' => max(0, (int) ($entitlement->pt_credits ?? 0)),
-            'activeMembership' => $activeRecord !== null ? [
-                'id' => (string) $activeRecord->id,
-                'planId' => $activeRecord->plan_id ? (string) $activeRecord->plan_id : null,
-                'planName' => (string) ($activeRecord->plan_name ?? ''),
-                'status' => (string) $activeRecord->status,
-                'startedAt' => $activeRecord->started_at,
-                'expiresAt' => $activeRecord->expires_at,
-                'sourceOrderId' => $activeRecord->source_order_id ? (string) $activeRecord->source_order_id : null,
-            ] : null,
-            'membershipAccounts' => $accounts->values()->all(),
-        ];
+            return [
+                'memberId' => $memberId,
+                'membershipStatus' => $activeRecord !== null ? 'active' : 'inactive',
+                'ptCredits' => max(0, (int) ($entitlement->pt_credits ?? 0)),
+                'activeMembership' => $activeRecord !== null ? [
+                    'id' => (string) $activeRecord->id,
+                    'planId' => $activeRecord->plan_id ? (string) $activeRecord->plan_id : null,
+                    'planName' => (string) ($activeRecord->plan_name ?? ''),
+                    'status' => (string) $activeRecord->status,
+                    'startedAt' => $activeRecord->started_at,
+                    'expiresAt' => $activeRecord->expires_at,
+                    'sourceOrderId' => $activeRecord->source_order_id ? (string) $activeRecord->source_order_id : null,
+                ] : null,
+                'membershipAccounts' => $accounts->values()->all(),
+            ];
+        };
+
+        if (app()->runningUnitTests()) {
+            return $loader();
+        }
+
+        return Cache::remember("member:membership_data:{$memberId}", self::MEMBER_DATA_CACHE_TTL, $loader);
     }
 
     /**
@@ -239,6 +267,8 @@ class MembershipOrderService
                 ]);
             }
 
+            self::forgetMemberCache($memberId);
+
             return [
                 'orderId' => $orderId,
                 'itemType' => $itemType,
@@ -256,57 +286,65 @@ class MembershipOrderService
      */
     public function getPendingOrder(string $memberId): ?array
     {
-        $order = DB::table('membership_orders')
-            ->select(['id', 'total', 'payment_method', 'payment_status', 'order_status', 'expires_at', 'created_at'])
-            ->where('member_id', $memberId)
-            ->where('payment_status', 'pending')
-            ->where('order_status', 'pending')
-            ->orderByDesc('created_at')
-            ->first();
+        $loader = function () use ($memberId): ?array {
+            $order = DB::table('membership_orders')
+                ->select(['id', 'total', 'payment_method', 'payment_status', 'order_status', 'expires_at', 'created_at'])
+                ->where('member_id', $memberId)
+                ->where('payment_status', 'pending')
+                ->where('order_status', 'pending')
+                ->orderByDesc('created_at')
+                ->first();
 
-        if (! $order) {
-            return null;
-        }
-
-        if (! empty($order->expires_at) && CarbonImmutable::parse((string) $order->expires_at)->lessThanOrEqualTo(CarbonImmutable::now())) {
-            return null;
-        }
-
-        $items = DB::table('membership_order_items')
-            ->select(['item_type', 'item_name', 'membership_plan_id', 'token_package_id', 'quantity', 'tokens_per_unit', 'bonus_tokens', 'line_total'])
-            ->where('order_id', $order->id)
-            ->get();
-
-        $membershipItem = $items->firstWhere('item_type', 'membership');
-        $tokenItem = $items->firstWhere('item_type', 'pt_tokens');
-
-        $labels = [];
-        if ($membershipItem && ! empty($membershipItem->item_name)) {
-            $labels[] = (string) $membershipItem->item_name;
-            if ((int) ($membershipItem->bonus_tokens ?? 0) > 0) {
-                $labels[] = 'Bonus '.(int) $membershipItem->bonus_tokens.' Token PT';
+            if (! $order) {
+                return null;
             }
-        }
-        if ($tokenItem) {
-            $totalTokens = (int) ($tokenItem->tokens_per_unit ?? 0) * max(1, (int) ($tokenItem->quantity ?? 1));
-            $labels[] = $totalTokens > 0 ? "{$totalTokens} Token PT" : (string) $tokenItem->item_name;
+
+            if (! empty($order->expires_at) && CarbonImmutable::parse((string) $order->expires_at)->lessThanOrEqualTo(CarbonImmutable::now())) {
+                return null;
+            }
+
+            $items = DB::table('membership_order_items')
+                ->select(['item_type', 'item_name', 'membership_plan_id', 'token_package_id', 'quantity', 'tokens_per_unit', 'bonus_tokens', 'line_total'])
+                ->where('order_id', $order->id)
+                ->get();
+
+            $membershipItem = $items->firstWhere('item_type', 'membership');
+            $tokenItem = $items->firstWhere('item_type', 'pt_tokens');
+
+            $labels = [];
+            if ($membershipItem && ! empty($membershipItem->item_name)) {
+                $labels[] = (string) $membershipItem->item_name;
+                if ((int) ($membershipItem->bonus_tokens ?? 0) > 0) {
+                    $labels[] = 'Bonus '.(int) $membershipItem->bonus_tokens.' Token PT';
+                }
+            }
+            if ($tokenItem) {
+                $totalTokens = (int) ($tokenItem->tokens_per_unit ?? 0) * max(1, (int) ($tokenItem->quantity ?? 1));
+                $labels[] = $totalTokens > 0 ? "{$totalTokens} Token PT" : (string) $tokenItem->item_name;
+            }
+
+            $isQris = (string) $order->payment_method === 'qris';
+
+            return [
+                'id' => (string) $order->id,
+                'total' => (float) $order->total,
+                'paymentMethod' => $isQris ? 'QRIS' : 'VA',
+                'paymentRoute' => $isQris ? '/membership/payment/qris' : '/membership/payment/va',
+                'paymentStatus' => (string) $order->payment_status,
+                'orderStatus' => (string) $order->order_status,
+                'expiresAt' => $order->expires_at,
+                'createdAt' => $order->created_at,
+                'planId' => $membershipItem ? $this->getLegacyMembershipId((string) $membershipItem->item_name) : null,
+                'tokenPackId' => $tokenItem ? 'token-'.((int) ($tokenItem->tokens_per_unit ?? 0)) : null,
+                'itemLabel' => $labels !== [] ? implode(' + ', $labels) : 'Paket Membership',
+            ];
+        };
+
+        if (app()->runningUnitTests()) {
+            return $loader();
         }
 
-        $isQris = (string) $order->payment_method === 'qris';
-
-        return [
-            'id' => (string) $order->id,
-            'total' => (float) $order->total,
-            'paymentMethod' => $isQris ? 'QRIS' : 'VA',
-            'paymentRoute' => $isQris ? '/membership/payment/qris' : '/membership/payment/va',
-            'paymentStatus' => (string) $order->payment_status,
-            'orderStatus' => (string) $order->order_status,
-            'expiresAt' => $order->expires_at,
-            'createdAt' => $order->created_at,
-            'planId' => $membershipItem ? $this->getLegacyMembershipId((string) $membershipItem->item_name) : null,
-            'tokenPackId' => $tokenItem ? 'token-'.((int) ($tokenItem->tokens_per_unit ?? 0)) : null,
-            'itemLabel' => $labels !== [] ? implode(' + ', $labels) : 'Paket Membership',
-        ];
+        return Cache::remember("member:pending_order:{$memberId}", self::PENDING_ORDER_CACHE_TTL, $loader);
     }
 
     /**
@@ -414,6 +452,8 @@ class MembershipOrderService
                     'order_status' => 'cancelled',
                     'updated_at' => $now->toIso8601String(),
                 ]);
+
+            self::forgetMemberCache($memberId);
 
             return 'cancelled';
         });
@@ -597,6 +637,8 @@ class MembershipOrderService
                     'reference_id' => $orderId,
                 ]);
             }
+
+            self::forgetMemberCache((string) $order->member_id);
         });
     }
 

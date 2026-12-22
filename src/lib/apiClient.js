@@ -6,6 +6,14 @@ const API_BASE_URL = String(
 ).replace(/\/+$/, "");
 
 let activeRefreshPromise = null;
+const GET_CACHE_TTL_MS = 4000;
+const inFlightGetRequests = new Map();
+const recentGetCache = new Map();
+
+export function clearApiGetCache() {
+  inFlightGetRequests.clear();
+  recentGetCache.clear();
+}
 
 function readStorage(storage) {
   try {
@@ -34,7 +42,7 @@ export function getStoredAuthUser() {
   return getAuthSession()?.user || null;
 }
 
-export function setAuthSession(session, { remember } = {}) {
+export function setAuthSession(session, { remember, silent = false } = {}) {
   if (typeof window === "undefined") return;
   if (!session?.access_token) {
     clearAuthSession();
@@ -49,13 +57,18 @@ export function setAuthSession(session, { remember } = {}) {
 
   const storage = useLocal ? window.localStorage : window.sessionStorage;
   storage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-  window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: session }));
+
+  if (!silent) {
+    clearApiGetCache();
+    window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: session }));
+  }
 }
 
 export function clearAuthSession() {
   if (typeof window === "undefined") return;
   window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
   window.localStorage.removeItem(AUTH_STORAGE_KEY);
+  clearApiGetCache();
   window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: null }));
 }
 
@@ -101,7 +114,7 @@ async function refreshAccessToken() {
       }
 
       const wasLocal = Boolean(readStorage(window.localStorage));
-      setAuthSession(payload, { remember: wasLocal });
+      setAuthSession(payload, { remember: wasLocal, silent: true });
       return payload.access_token;
     } catch {
       return null;
@@ -129,69 +142,107 @@ export async function apiRequest(
     ? `${API_BASE_URL}${normalizedPath}`
     : `${API_BASE_URL}/api${normalizedPath}`;
 
-  const requestHeaders = {
-    Accept: "application/json",
-    ...headers,
-  };
+  const upperMethod = String(method || "GET").toUpperCase();
+  const isCacheableGet = upperMethod === "GET" && !isFormData;
+  const cacheKey = isCacheableGet ? `${auth ? getAccessToken().slice(-12) : "pub"}:${url}` : "";
 
-  if (!isFormData && body !== undefined && !requestHeaders["Content-Type"]) {
-    requestHeaders["Content-Type"] = "application/json";
-  }
+  if (!isCacheableGet) {
+    // Setiap mutasi (POST/PUT/PATCH/DELETE) langsung bersihkan micro-cache GET agar data selalu segar.
+    recentGetCache.clear();
+  } else {
+    const cached = recentGetCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
 
-  if (auth) {
-    const token = getAccessToken();
-    if (token) {
-      requestHeaders.Authorization = `Bearer ${token}`;
+    const inFlight = inFlightGetRequests.get(cacheKey);
+    if (inFlight) {
+      return inFlight;
     }
   }
 
-  let response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers: requestHeaders,
-      body:
-        body === undefined
-          ? undefined
-          : isFormData
-            ? body
-            : JSON.stringify(body),
-    });
-  } catch {
-    const netError = new Error(
-      "Tidak dapat terhubung ke server API BugarHub. Pastikan backend Laravel sedang berjalan."
-    );
-    netError.status = 0;
-    throw netError;
-  }
+  const execute = async () => {
+    const requestHeaders = {
+      Accept: "application/json",
+      ...headers,
+    };
 
-  if (response.status === 401 && auth && retryOn401 && getAuthSession()?.refresh_token) {
-    const refreshedToken = await refreshAccessToken();
-    if (refreshedToken) {
-      return apiRequest(path, {
-        method,
-        body,
-        headers,
-        auth,
-        isFormData,
-        retryOn401: false,
+    if (!isFormData && body !== undefined && !requestHeaders["Content-Type"]) {
+      requestHeaders["Content-Type"] = "application/json";
+    }
+
+    if (auth) {
+      const token = getAccessToken();
+      if (token) {
+        requestHeaders.Authorization = `Bearer ${token}`;
+      }
+    }
+
+    let response;
+    try {
+      response = await fetch(url, {
+        method: upperMethod,
+        headers: requestHeaders,
+        body:
+          body === undefined
+            ? undefined
+            : isFormData
+              ? body
+              : JSON.stringify(body),
+      });
+    } catch {
+      const netError = new Error(
+        "Tidak dapat terhubung ke server API BugarHub. Pastikan backend Laravel sedang berjalan."
+      );
+      netError.status = 0;
+      throw netError;
+    }
+
+    if (response.status === 401 && auth && retryOn401 && getAuthSession()?.refresh_token) {
+      const refreshedToken = await refreshAccessToken();
+      if (refreshedToken) {
+        return apiRequest(path, {
+          method: upperMethod,
+          body,
+          headers,
+          auth,
+          isFormData,
+          retryOn401: false,
+        });
+      }
+    }
+
+    const payload = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      const err = new Error(
+        extractErrorMessage(payload, `Permintaan gagal (${response.status}).`)
+      );
+      err.status = response.status;
+      err.code = payload?.code || null;
+      err.payload = payload;
+      throw err;
+    }
+
+    if (isCacheableGet) {
+      recentGetCache.set(cacheKey, {
+        data: payload,
+        expiresAt: Date.now() + GET_CACHE_TTL_MS,
       });
     }
+
+    return payload;
+  };
+
+  if (!isCacheableGet) {
+    return execute();
   }
 
-  const payload = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const err = new Error(
-      extractErrorMessage(payload, `Permintaan gagal (${response.status}).`)
-    );
-    err.status = response.status;
-    err.code = payload?.code || null;
-    err.payload = payload;
-    throw err;
-  }
-
-  return payload;
+  const promise = execute().finally(() => {
+    inFlightGetRequests.delete(cacheKey);
+  });
+  inFlightGetRequests.set(cacheKey, promise);
+  return promise;
 }
 
 export async function apiLogin({ email, password, portal, remember = true }) {
@@ -234,7 +285,10 @@ export async function apiGetMe() {
   const current = getAuthSession();
   if (current && payload?.user) {
     const wasLocal = Boolean(readStorage(window.localStorage));
-    setAuthSession({ ...current, user: payload.user }, { remember: wasLocal });
+    setAuthSession(
+      { ...current, user: payload.user },
+      { remember: wasLocal, silent: true }
+    );
   }
   return payload?.user || null;
 }

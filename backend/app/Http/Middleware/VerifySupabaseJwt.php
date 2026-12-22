@@ -32,7 +32,7 @@ class VerifySupabaseJwt
         $userId = (string) ($claims['sub'] ?? '');
         $tokenEmail = isset($claims['email']) ? (string) $claims['email'] : null;
 
-        $user = $this->profiles->findActiveUserProfile($userId, $tokenEmail);
+        $user = $this->profiles->findActiveUserProfile($userId, $tokenEmail, true);
         $user['provider'] = (string) ($claims['app_metadata']['provider'] ?? 'email');
 
         $request->attributes->set('auth_user', $user);

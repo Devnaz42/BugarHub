@@ -3,16 +3,46 @@
 namespace App\Services\Auth;
 
 use App\Services\Supabase\SupabaseAuthException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ProfileRepository
 {
+    private const PROFILE_CACHE_TTL_SECONDS = 30;
+
     /**
      * Memuat profil pengguna aktif dari public.profiles (+ trainer_profiles bila role = trainer).
+     * Di-cache singkat (30 detik) untuk menghindari query duplikat saat beberapa endpoint dipanggil paralel.
      *
      * @return array<string, mixed>
      */
-    public function findActiveUserProfile(string $userId, ?string $fallbackEmail = null): array
+    public function findActiveUserProfile(string $userId, ?string $fallbackEmail = null, bool $useCache = false): array
+    {
+        if (! $useCache || app()->runningUnitTests()) {
+            return $this->queryActiveUserProfile($userId, $fallbackEmail);
+        }
+
+        return Cache::remember(
+            self::cacheKey($userId),
+            self::PROFILE_CACHE_TTL_SECONDS,
+            fn (): array => $this->queryActiveUserProfile($userId, $fallbackEmail)
+        );
+    }
+
+    public static function forgetCache(string $userId): void
+    {
+        Cache::forget(self::cacheKey($userId));
+    }
+
+    private static function cacheKey(string $userId): string
+    {
+        return "auth:active_profile:{$userId}";
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function queryActiveUserProfile(string $userId, ?string $fallbackEmail = null): array
     {
         $profile = DB::table('profiles')
             ->select(['id', 'full_name', 'email', 'phone', 'avatar_url', 'role', 'status'])

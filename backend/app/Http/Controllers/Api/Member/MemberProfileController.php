@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Member;
 
 use App\Http\Controllers\Controller;
+use App\Services\Auth\ProfileRepository;
 use App\Services\Supabase\SupabaseStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,17 +18,18 @@ class MemberProfileController extends Controller
     public function show(Request $request): JsonResponse
     {
         $authUser = (array) $request->attributes->get('auth_user');
-        $row = DB::table('profiles')
-            ->select(['id', 'full_name', 'email', 'phone', 'avatar_url', 'role'])
-            ->where('id', $authUser['id'])
-            ->first();
-
-        if (! $row) {
-            return response()->json(['message' => 'Profil akun tidak ditemukan.'], 404);
-        }
 
         return response()->json([
-            'profile' => $this->mapProfile($row, (string) ($authUser['email'] ?? '')),
+            'profile' => [
+                'id' => (string) ($authUser['id'] ?? ''),
+                'name' => (string) ($authUser['full_name'] ?? ''),
+                'full_name' => (string) ($authUser['full_name'] ?? ''),
+                'email' => (string) ($authUser['email'] ?? ''),
+                'phone' => (string) ($authUser['phone'] ?? ''),
+                'avatarUrl' => (string) ($authUser['avatar_url'] ?? ''),
+                'avatar_url' => (string) ($authUser['avatar_url'] ?? ''),
+                'role' => (string) ($authUser['role'] ?? 'member'),
+            ],
         ]);
     }
 
@@ -49,6 +51,8 @@ class MemberProfileController extends Controller
                 'full_name' => $normalizedName,
                 'phone' => $normalizedPhone !== '' ? $normalizedPhone : null,
             ]);
+
+        ProfileRepository::forgetCache((string) $authUser['id']);
 
         $row = DB::table('profiles')
             ->select(['id', 'full_name', 'email', 'phone', 'avatar_url', 'role'])
