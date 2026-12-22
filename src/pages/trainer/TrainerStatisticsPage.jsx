@@ -94,8 +94,16 @@ function TrainerStatisticsPage() {
   const cancelled = currentMonthBookings.filter(
     (booking) => booking.booking_status === "cancelled"
   ).length;
+  // Hanya sesi terkonfirmasi yang belum berakhir dihitung sebagai "menunggu pelaksanaan".
+  const bookingHasEnded = (booking) => {
+    const date = String(booking.booking_date || booking.date || "").slice(0, 10);
+    const end = String(booking.end_time || booking.endTime || booking.start_time || "").slice(0, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return false;
+    const endMs = new Date(`${date}T${end}:00`).getTime();
+    return Number.isFinite(endMs) && endMs <= now.getTime();
+  };
   const confirmed = currentMonthBookings.filter(
-    (booking) => booking.booking_status === "confirmed"
+    (booking) => booking.booking_status === "confirmed" && !bookingHasEnded(booking)
   ).length;
   const cancellationRequested = currentMonthBookings.filter(
     (booking) => booking.booking_status === "cancellation_requested"

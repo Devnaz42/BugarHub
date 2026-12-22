@@ -55,6 +55,11 @@ function TrainerBookingsPage() {
   const [ptError, setPTError] = useState("");
   const [filter, setFilter] = useState("all");
   const [notice, setNotice] = useState("");
+  const [noticeType, setNoticeType] = useState("success");
+  const showNotice = (text, type = "success") => {
+    setNoticeType(type);
+    setNotice(text);
+  };
   const [processingBookingId, setProcessingBookingId] = useState("");
   const [cancellationTarget, setCancellationTarget] = useState(null);
   const [cancellationReason, setCancellationReason] = useState("");
@@ -185,19 +190,22 @@ function TrainerBookingsPage() {
       ));
   }, [ptSessions, trainerClassReservations, filter, nowMs]);
 
+  // Semua sesi PT terkonfirmasi, termasuk yang sudah lewat tetapi belum ditandai selesai,
+  // agar PT tetap bisa menekan "Tandai selesai" setelah waktu sesi berakhir.
   const activePTSessions = useMemo(
     () => ptSessions
-      .filter((session) => {
-        if (session.status !== "confirmed") return false;
-        const date = String(session.date || "").slice(0, 10);
-        const end = String(session.endTime || session.startTime || "").slice(0, 5);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return true;
-        const endMs = new Date(`${date}T${end}:00`).getTime();
-        return !Number.isFinite(endMs) || endMs > nowMs;
-      })
+      .filter((session) => session.status === "confirmed")
       .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)),
-    [ptSessions, nowMs],
+    [ptSessions],
   );
+
+  const sessionHasEnded = (session) => {
+    const date = String(session.date || "").slice(0, 10);
+    const end = String(session.endTime || session.startTime || "").slice(0, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return false;
+    const endMs = new Date(`${date}T${end}:00`).getTime();
+    return Number.isFinite(endMs) && endMs <= nowMs;
+  };
 
   const cancellationRequests = useMemo(
     () => ptSessions
@@ -237,9 +245,9 @@ function TrainerBookingsPage() {
       });
 
       await refreshPTBookings();
-      setNotice("Sesi PT berhasil ditandai selesai.");
+      showNotice("Sesi PT berhasil ditandai selesai.");
     } catch (error) {
-      setNotice(error.message || "Gagal menyelesaikan sesi PT.");
+      showNotice(error.message || "Gagal menyelesaikan sesi PT.", "error");
     } finally {
       setProcessingBookingId("");
     }
@@ -258,7 +266,7 @@ function TrainerBookingsPage() {
     const reason = cancellationReason.trim();
 
     if (!session || reason.length < 3) {
-      setNotice("Tuliskan alasan pembatalan minimal 3 karakter.");
+      showNotice("Tuliskan alasan pembatalan minimal 3 karakter.", "error");
       return;
     }
 
@@ -271,13 +279,13 @@ function TrainerBookingsPage() {
       });
 
       await refreshPTBookings();
-      setNotice(
+      showNotice(
         "Permintaan pembatalan berhasil dikirim kepada Admin. PT Credits akan dikembalikan kepada Member jika pembatalan disetujui.",
       );
       setCancellationTarget(null);
       setCancellationReason("");
     } catch (error) {
-      setNotice(error.message || "Gagal mengajukan pembatalan sesi.");
+      showNotice(error.message || "Gagal mengajukan pembatalan sesi.", "error");
     } finally {
       setIsSubmittingCancellation(false);
     }
@@ -326,7 +334,11 @@ function TrainerBookingsPage() {
         <div
           role="status"
           aria-live="polite"
-          className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-[#cfeedd] bg-[#f0fbf5] px-4 py-3 text-sm text-[#176b43]"
+          className={`mb-4 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            noticeType === "error"
+              ? "border-[#fecdd3] bg-[#fff1f2] text-[#b42318]"
+              : "border-[#cfeedd] bg-[#f0fbf5] text-[#176b43]"
+          }`}
         >
           <span>{notice}</span>
           <button
@@ -387,9 +399,9 @@ function TrainerBookingsPage() {
       {cancellationRequests.length > 0 && (
         <section className="mt-5 rounded-xl border border-amber-200 bg-white p-4 sm:p-5">
           <div>
-            <h2 className="text-lg font-extrabold text-[#263346]">Permintaan pembatalan member</h2>
+            <h2 className="text-lg font-extrabold text-[#263346]">Permintaan pembatalan sesi</h2>
             <p className="mt-1 text-sm text-[#7b899e]">
-              Permintaan pembatalan Member menunggu persetujuan Admin. PT Credits akan dikembalikan setelah Admin menyetujui pembatalan.
+              Pengajuan pembatalan (dari Member maupun PT) menunggu persetujuan Admin. PT Credits akan dikembalikan setelah Admin menyetujui pembatalan.
             </p>
           </div>
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
@@ -422,9 +434,9 @@ function TrainerBookingsPage() {
       {activePTSessions.length > 0 && (
         <section className="mt-5 rounded-xl border border-[#e5e9ef] bg-white p-4 sm:p-5">
           <div>
-            <h2 className="text-lg font-extrabold text-[#263346]">Sesi PT mendatang</h2>
+            <h2 className="text-lg font-extrabold text-[#263346]">Sesi PT aktif &amp; perlu diselesaikan</h2>
             <p className="mt-1 text-sm text-[#7b899e]">
-              Tandai sesi selesai setelah latihan benar-benar dilaksanakan. Pembatalan Trainer akan dikirim kepada Admin untuk diproses.
+              Tombol "Tandai selesai" aktif setelah waktu sesi berakhir. Sesi yang sudah lewat tetapi belum ditandai selesai tetap tampil di sini. Pembatalan Trainer akan dikirim kepada Admin untuk diproses.
             </p>
           </div>
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
@@ -445,11 +457,17 @@ function TrainerBookingsPage() {
                   <button
                     type="button"
                     onClick={() => completePTSession(session)}
-                    disabled={processingBookingId === session.id}
+                    disabled={processingBookingId === session.id || !sessionHasEnded(session)}
+                    title={sessionHasEnded(session) ? "Tandai sesi ini selesai" : `Bisa ditandai selesai setelah pukul ${session.endTime}`}
                     className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {processingBookingId === session.id ? "Memproses..." : "Tandai selesai"}
+                    {processingBookingId === session.id
+                      ? "Memproses..."
+                      : sessionHasEnded(session)
+                        ? "Tandai selesai"
+                        : "Selesai setelah sesi berakhir"}
                   </button>
+                  {!sessionHasEnded(session) && (
                   <button
                     type="button"
                     onClick={() => openTrainerCancellation(session)}
@@ -458,6 +476,7 @@ function TrainerBookingsPage() {
                   >
                     Batalkan sesi
                   </button>
+                  )}
                 </div>
               </article>
             ))}

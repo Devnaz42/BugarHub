@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Member\MemberPtBookingController;
 use App\Http\Controllers\Api\Member\MemberSettingsController;
 use App\Http\Controllers\Api\Member\MidtransPaymentController;
 use App\Http\Controllers\Api\Trainer\TrainerProfileController;
+use App\Http\Controllers\Api\Trainer\TrainerNotificationController;
 use App\Http\Controllers\Api\Trainer\TrainerWorkspaceController;
 use App\Http\Controllers\Api\Webhook\MidtransWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -94,6 +95,7 @@ Route::prefix('trainer')
         Route::get('/class-participants', [TrainerWorkspaceController::class, 'allClassParticipants'])->name('api.trainer.class-participants');
 
         Route::get('/pt-bookings', [TrainerWorkspaceController::class, 'ptBookings'])->name('api.trainer.pt-bookings.index');
+        Route::get('/notifications', [TrainerNotificationController::class, 'index'])->name('api.trainer.notifications.index');
         Route::post('/pt-bookings/{bookingId}/complete', [TrainerWorkspaceController::class, 'completePtBooking'])->name('api.trainer.pt-bookings.complete');
         Route::post('/pt-bookings/{bookingId}/cancel-request', [TrainerWorkspaceController::class, 'requestPtCancellation'])->name('api.trainer.pt-bookings.cancel-request');
     });

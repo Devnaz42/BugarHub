@@ -187,6 +187,17 @@ class TrainerProfileController extends Controller
         $authUser = (array) $request->attributes->get('auth_user');
         $trainerId = (string) $authUser['id'];
 
+        // Foto profil disimpan langsung lewat upload avatar. Foto lama bisa berupa Base64 (data:...)
+        // atau URL panjang; nilai seperti itu tidak boleh menggagalkan pengajuan (422).
+        // Dalam kasus tersebut avatar dianggap tidak diubah dan foto yang berlaku tetap dipakai.
+        $incomingAvatar = $request->input('avatar');
+        if (! is_string($incomingAvatar)
+            || trim($incomingAvatar) === ''
+            || str_starts_with(strtolower(trim($incomingAvatar)), 'data:')
+            || mb_strlen(trim($incomingAvatar)) > 500) {
+            $request->merge(['avatar' => null]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:1', 'max:120'],
             'email' => ['required', 'email', 'max:190'],
@@ -206,6 +217,7 @@ class TrainerProfileController extends Controller
         }
 
         $trainerDetail = DB::table('trainer_profiles')->where('user_id', $trainerId)->first();
+        $effectiveAvatar = (string) (($trainerDetail->avatar_url ?? '') ?: ($authUser['avatar_url'] ?? ''));
         $id = (string) Str::uuid();
         $now = now()->toIso8601String();
 
@@ -224,7 +236,7 @@ class TrainerProfileController extends Controller
                 'email' => strtolower(trim($validated['email'])),
                 'phone' => trim((string) ($validated['phone'] ?? '')),
                 'bio' => trim((string) ($validated['bio'] ?? '')),
-                'avatar' => (string) ($validated['avatar'] ?? ''),
+                'avatar' => (string) (($validated['avatar'] ?? '') ?: $effectiveAvatar),
             ],
         ];
 
