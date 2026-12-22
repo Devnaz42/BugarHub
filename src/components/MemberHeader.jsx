@@ -6,7 +6,7 @@ import { readDemoMember, DEMO_MEMBER_SESSION_KEY } from "../utils/demoData";
 import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
 import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
 import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
-import { supabase } from "../lib/supabaseClient";
+import { apiLogout } from "../lib/apiClient";
 import PendingPaymentNotice from "./PendingPaymentNotice";
 import { MemberStatusPill } from "./MemberUi";
 import MemberNotificationBell from "./MemberNotificationBell";
@@ -278,14 +278,8 @@ export default function MemberHeader() {
 
   async function handleLogout() {
     try {
-      const { error } = await supabase.auth.signOut();
-
-      if (error) {
-        throw error;
-      }
-
+      await apiLogout();
       window.sessionStorage.removeItem(DEMO_MEMBER_SESSION_KEY);
-
       closeProfileMenu();
       navigate("/login", { replace: true });
     } catch (error) {

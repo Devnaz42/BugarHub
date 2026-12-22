@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\Auth\ProfileRepository;
+use App\Services\Supabase\SupabaseAuthAdminService;
 use App\Services\Supabase\SupabaseAuthException;
 use App\Services\Supabase\SupabaseAuthService;
 use Illuminate\Http\JsonResponse;
@@ -13,6 +14,7 @@ class AuthController extends Controller
 {
     public function __construct(
         private readonly SupabaseAuthService $supabaseAuth,
+        private readonly SupabaseAuthAdminService $supabaseAuthAdmin,
         private readonly ProfileRepository $profiles,
     ) {}
 
@@ -176,6 +178,26 @@ class AuthController extends Controller
     {
         return response()->json([
             'user' => $request->attributes->get('auth_user'),
+        ]);
+    }
+
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $token = (string) $request->attributes->get('auth_token', $request->bearerToken() ?? '');
+        $validated = $request->validate([
+            'currentPassword' => ['nullable', 'string'],
+            'newPassword' => ['required', 'string', 'min:8'],
+        ]);
+
+        $payload = ['password' => $validated['newPassword']];
+        if (! empty($validated['currentPassword'])) {
+            $payload['current_password'] = $validated['currentPassword'];
+        }
+
+        $this->supabaseAuthAdmin->updateSelfUser($token, $payload);
+
+        return response()->json([
+            'message' => 'Kata sandi berhasil diperbarui.',
         ]);
     }
 }

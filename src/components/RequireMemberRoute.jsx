@@ -1,7 +1,6 @@
-
 import { useEffect, useState } from "react";
 import { Navigate, Outlet } from "react-router-dom";
-import { supabase } from "../lib/supabaseClient";
+import { apiGetMe, clearAuthSession, getAccessToken } from "../lib/apiClient";
 import {
   DEMO_MEMBER_SESSION_KEY,
   getMemberInitials,
@@ -16,13 +15,7 @@ export default function RequireMemberRoute() {
 
     async function checkMemberSession() {
       try {
-        // 1. Periksa identitas pengguna melalui Supabase
-        const { data: userData, error: userError } =
-          await supabase.auth.getUser();
-
-        const user = userData?.user;
-
-        if (userError || !user) {
+        if (!getAccessToken()) {
           if (isMounted) {
             setRedirectPath("/login");
             setStatus("denied");
@@ -30,16 +23,10 @@ export default function RequireMemberRoute() {
           return;
         }
 
-        // 2. Ambil profil lengkap dari database
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("id, full_name, email, phone, role")
-          .eq("id", user.id)
-          .maybeSingle();
+        const profile = await apiGetMe();
 
-        if (profileError || !profile) {
-          console.error("Member profile error:", profileError);
-
+        if (!profile) {
+          clearAuthSession();
           if (isMounted) {
             setRedirectPath("/login");
             setStatus("denied");
@@ -47,7 +34,6 @@ export default function RequireMemberRoute() {
           return;
         }
 
-        // 3. Periksa role pengguna
         if (profile.role !== "member") {
           const destination =
             profile.role === "admin"
@@ -63,36 +49,36 @@ export default function RequireMemberRoute() {
           return;
         }
 
-        // 4. Siapkan identitas member dari Supabase
         const memberName =
           profile.full_name?.trim() ||
-          user.email?.split("@")[0] ||
+          profile.email?.split("@")[0] ||
           "Member";
 
         const memberData = {
           id: profile.id,
           name: memberName,
-          email: profile.email || user.email || "",
-          identityEmail: user.email || profile.email || "",
+          email: profile.email || "",
+          identityEmail: profile.email || "",
           phone: profile.phone || "",
+          avatarUrl: profile.avatar_url || "",
           role: profile.role,
-          provider: user.app_metadata?.provider || "Email",
+          provider: profile.provider || "Email",
           initials: getMemberInitials(memberName),
         };
 
-        // 5. Pulihkan data untuk Dashboard dan Header
         window.sessionStorage.setItem(
           DEMO_MEMBER_SESSION_KEY,
           JSON.stringify(memberData)
         );
 
-        // 6. Izinkan pengguna masuk
         if (isMounted) {
           setStatus("allowed");
         }
       } catch (error) {
         console.error("Member route error:", error);
-
+        if (error?.status === 401 || error?.status === 403) {
+          clearAuthSession();
+        }
         if (isMounted) {
           setRedirectPath("/login");
           setStatus("denied");

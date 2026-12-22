@@ -4,7 +4,6 @@ import Logo from "../components/Logo";
 import MemberHeader from "../components/MemberHeader";
 import SocialIcon from "../components/SocialIcon";
 import { MemberBadgeChip, MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
-import { supabase } from "../lib/supabaseClient";
 import {
   bookClass,
   fetchMemberClassReservations,
@@ -210,17 +209,12 @@ function JadwalKelasPage() {
     };
 
     window.addEventListener("focus", refreshOnFocus);
-
-    const channel = supabase
-      .channel("member-class-schedule-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "classes" }, refreshOnFocus)
-      .on("postgres_changes", { event: "*", schema: "public", table: "class_reservations" }, refreshOnFocus)
-      .subscribe();
+    const pollId = window.setInterval(refreshOnFocus, 20000);
 
     return () => {
       isMounted = false;
       window.removeEventListener("focus", refreshOnFocus);
-      void supabase.removeChannel(channel);
+      window.clearInterval(pollId);
     };
   }, []);
 

@@ -8,7 +8,7 @@ import {
   sessionStatusLabel,
 } from "../utils/trainerWorkspaceData";
 import { fetchCurrentTrainerClassParticipants } from "../utils/classSupabaseData";
-import { supabase } from "../lib/supabaseClient";
+import { apiRequest } from "../lib/apiClient";
 
 function statusStyle(status) {
   if (status === "requested") return "bg-blue-50 text-blue-700";
@@ -59,11 +59,10 @@ function TrainerDashboardPage() {
 
     const refreshPTBookings = async () => {
       try {
-        const { data, error } = await supabase.rpc("get_trainer_pt_bookings");
-        if (error) throw error;
+        const data = await apiRequest("/trainer/pt-bookings");
         if (!isMounted) return;
 
-        setAllSessions((data || []).map(mapTrainerBooking));
+        setAllSessions((data?.bookings || []).map(mapTrainerBooking));
         setBookingError("");
       } catch (error) {
         if (!isMounted) return;
@@ -89,21 +88,12 @@ function TrainerDashboardPage() {
     void refreshPTBookings();
     void refreshClasses();
     window.addEventListener("focus", handleFocus);
-    const classChannel = supabase
-      .channel("trainer-dashboard-class-participants")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "class_reservations" },
-        () => {
-          void refreshClasses();
-        }
-      )
-      .subscribe();
+    const pollId = window.setInterval(handleFocus, 20000);
 
     return () => {
       isMounted = false;
       window.removeEventListener("focus", handleFocus);
-      void supabase.removeChannel(classChannel);
+      window.clearInterval(pollId);
     };
   }, []);
 

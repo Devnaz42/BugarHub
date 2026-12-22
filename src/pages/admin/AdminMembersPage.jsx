@@ -129,10 +129,13 @@ function AdminMembersPage() {
   }, []);
 
   useEffect(() => {
-    void refreshData();
+    const timer = window.setTimeout(() => { void refreshData(); }, 0);
     const handleFocus = () => void refreshData({ silent: true });
     window.addEventListener("focus", handleFocus);
-    return () => window.removeEventListener("focus", handleFocus);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", handleFocus);
+    };
   }, [refreshData]);
 
   const tiers = useMemo(

@@ -11,7 +11,7 @@ import {
   sessionStatusLabel,
   toISODate,
 } from "../../utils/trainerWorkspaceData";
-import { supabase } from "../../lib/supabaseClient";
+import { apiRequest } from "../../lib/apiClient";
 
 const DAY_NAMES = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 const TIME_SLOTS = Array.from(
@@ -52,17 +52,12 @@ function trainingChoiceLabel(activity, trainerFocus) {
 }
 
 async function fetchCurrentTrainerFocus() {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData?.user?.id) return "";
-
-  const { data, error } = await supabase
-    .from("trainer_profiles")
-    .select("specializations")
-    .eq("user_id", authData.user.id)
-    .maybeSingle();
-
-  if (error) return "";
-  return specializationLabel(data?.specializations);
+  try {
+    const data = await apiRequest("/trainer/profile");
+    return specializationLabel(data?.profile?.specialties);
+  } catch {
+    return "";
+  }
 }
 
 function formatDatabaseTime(value) {
@@ -86,13 +81,9 @@ function mapTrainerBooking(row) {
 }
 
 async function fetchTrainerScheduleBookings() {
-  const { data, error } = await supabase.rpc("get_trainer_pt_bookings");
+  const data = await apiRequest("/trainer/pt-bookings");
 
-  if (error) {
-    throw new Error(`Gagal mengambil jadwal PT: ${error.message}`);
-  }
-
-  return (data || [])
+  return (data?.bookings || [])
     .map(mapTrainerBooking)
     .filter((session) => DISPLAY_STATUSES.has(session.status))
     .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
@@ -402,12 +393,10 @@ function TrainerSchedulePage() {
     setNotice("");
 
     try {
-      const { error } = await supabase.rpc("request_pt_booking_cancellation", {
-        p_booking_id: cancellationTarget.id,
-        p_reason: reason,
+      await apiRequest(`/trainer/pt-bookings/${encodeURIComponent(cancellationTarget.id)}/cancel-request`, {
+        method: "POST",
+        body: { reason },
       });
-
-      if (error) throw error;
 
       await refreshSchedule();
       setNotice(

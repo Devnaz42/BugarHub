@@ -36,6 +36,7 @@ Route::prefix('auth')->group(function (): void {
     Route::middleware('supabase.auth')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me'])->name('api.auth.me');
         Route::post('/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
+        Route::put('/password', [AuthController::class, 'updatePassword'])->name('api.auth.password');
     });
 });
 

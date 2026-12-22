@@ -1,4 +1,4 @@
-import { supabase } from "../lib/supabaseClient";
+import { apiLogin, apiLogout } from "../lib/apiClient";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
@@ -145,78 +145,45 @@ async function handleSubmit(event) {
   setIsSubmitting(true);
 
   try {
-    // 1. Login menggunakan Supabase Auth
-    const { data: loginData, error: loginError } =
-      await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+    const session = await apiLogin({
+      email,
+      password,
+      portal: "member",
+      remember: true,
+    });
 
-    if (loginError) {
-      const message = loginError.message.toLowerCase();
-
-      if (message.includes("invalid login credentials")) {
-        throw new Error("Email atau password yang kamu masukkan salah.");
-      }
-
-      if (message.includes("email not confirmed")) {
-        throw new Error("Email belum diverifikasi. Silakan periksa email kamu.");
-      }
-
-      throw loginError;
-    }
-
-    if (!loginData.user) {
+    const profile = session?.user;
+    if (!profile) {
       throw new Error("Login gagal. Silakan coba kembali.");
     }
 
-    // 2. Ambil profil pengguna dari tabel profiles
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, full_name, email, phone, role")
-      .eq("id", loginData.user.id)
-      .single();
-
-    if (profileError || !profile) {
-      await supabase.auth.signOut();
-      throw new Error("Profil pengguna tidak ditemukan.");
-    }
-
-    // 3. Pastikan akun yang login adalah Member
-    if (profile.role !== "member") {
-      await supabase.auth.signOut();
-      throw new Error("Akun ini bukan akun Member. Silakan gunakan portal yang sesuai.");
-    }
-
-    // 4. Siapkan data member untuk Dashboard dan Header
     const memberName =
       profile.full_name?.trim() ||
-      loginData.user.email?.split("@")[0] ||
+      profile.email?.split("@")[0] ||
       "Member";
 
     const memberData = {
       id: profile.id,
       name: memberName,
-      email: profile.email || loginData.user.email,
-      identityEmail: loginData.user.email,
+      email: profile.email || email,
+      identityEmail: profile.email || email,
       phone: profile.phone || "",
+      avatarUrl: profile.avatar_url || "",
       role: profile.role,
-      provider: "Email",
+      provider: profile.provider || "Email",
       initials: getMemberInitials(memberName),
     };
 
-    // 5. Simpan identitas member agar dapat dibaca sistem Dashboard lama
     try {
       window.sessionStorage.setItem(
         DEMO_MEMBER_SESSION_KEY,
         JSON.stringify(memberData)
       );
     } catch {
-      await supabase.auth.signOut();
+      await apiLogout();
       throw new Error("Browser tidak dapat menyimpan sesi login.");
     }
 
-    // 6. Masuk ke Dashboard
     form.reset();
     navigate("/dashboard", { replace: true });
 

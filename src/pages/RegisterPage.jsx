@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import loginBackground from "../assets/login-background.jpg";
-import { supabase } from "../lib/supabaseClient";
+import { apiRegister } from "../lib/apiClient";
 
 
 function UserIcon({ className = "h-5 w-5" }) {
@@ -165,52 +165,20 @@ function RegisterPage() {
   setIsSubmitting(true);
 
   try {
-    // 2. Daftarkan pengguna ke Supabase Auth
-    const { data, error } = await supabase.auth.signUp({
+    const result = await apiRegister({
+      fullName,
       email,
+      phone,
       password,
-      options: {
-        data: {
-          full_name: fullName,
-          phone: phone,
-        },
-      },
+      passwordConfirmation: confirmPassword,
     });
 
-    if (error) {
-      if (
-        error.message.toLowerCase().includes("already registered")
-      ) {
-        throw new Error("Email sudah terdaftar. Silakan gunakan email lain.");
-      }
-
-      throw error;
-    }
-
-    if (!data.user) {
-      throw new Error("Pendaftaran gagal. Silakan coba kembali.");
-    }
-
-    // 3. Akhiri sesi otomatis setelah pendaftaran.
-    // Login Member akan kita integrasikan pada langkah berikutnya.
-    if (data.session) {
-      const { error: logoutError } = await supabase.auth.signOut();
-
-      if (logoutError) {
-        console.warn("Pembersihan sesi setelah register:", logoutError);
-      }
-    }
-
-    // 4. Tampilkan pemberitahuan berhasil
     setNoticeType("success");
-
     setNotice(
-      data.session
-        ? "Akun berhasil dibuat! Data sudah tersimpan di BugarHub. Silakan login setelah fitur Login Member terintegrasi."
-        : "Akun berhasil dibuat. Silakan periksa email untuk melakukan verifikasi sebelum login."
+      result?.message ||
+        "Akun berhasil dibuat. Silakan login atau periksa email untuk verifikasi."
     );
 
-    // 5. Kosongkan password setelah berhasil
     form.reset();
 
   } catch (error) {

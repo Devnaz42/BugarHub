@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { clearStaffSessions, getStaffSession } from "./utils/staffSession";
-import { supabase } from "./lib/supabaseClient";
+import { apiGetMe, apiLogout, getAccessToken } from "./lib/apiClient";
 import MembershipRequiredRoute from "./components/MembershipRequiredRoute";
 import RequireMemberRoute from "./components/RequireMemberRoute";
 
@@ -52,23 +52,17 @@ function RequireStaffRole({ role, children }) {
       if (isChecking) return;
       isChecking = true;
       try {
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
-        if (authError || !user || user.id !== userId) throw new Error("Sesi staf tidak valid.");
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles").select("role, status").eq("id", userId).maybeSingle();
-        if (profileError || !profile || profile.role !== role || profile.status !== "active") {
+        if (!getAccessToken()) throw new Error("Sesi staf tidak ditemukan.");
+        const user = await apiGetMe();
+        if (!user || user.id !== userId || user.role !== role || user.status !== "active") {
           throw new Error("Akun staf tidak aktif.");
         }
-        if (role === "trainer") {
-          const { data: trainerProfile, error: trainerError } = await supabase
-            .from("trainer_profiles").select("status").eq("user_id", userId).maybeSingle();
-          if (trainerError || !trainerProfile || trainerProfile.status !== "active") {
-            throw new Error("Akun trainer tidak aktif.");
-          }
+        if (role === "trainer" && user.trainer_profile?.status !== "active") {
+          throw new Error("Akun trainer tidak aktif.");
         }
         if (isMounted) setAuthorized(true);
       } catch {
-        await supabase.auth.signOut().catch(() => {});
+        await apiLogout();
         clearStaffSessions();
         if (isMounted) setAuthorized(false);
       } finally {

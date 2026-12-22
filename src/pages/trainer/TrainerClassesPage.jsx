@@ -8,7 +8,6 @@ import {
   getTrainerPermissionRequests,
   requestTrainerPermission,
 } from "../../utils/trainerPermissionRequests";
-import { supabase } from "../../lib/supabaseClient";
 import {
   fetchStaffClasses,
   fetchCurrentTrainerClassPermissions,
@@ -662,50 +661,28 @@ const refreshData = useCallback(async (silent = false) => {
   }, []);
 
 useEffect(() => {
-  void Promise.resolve().then(() => refreshData());
-  void refreshPermissionRequests();
+  const initialTimer = window.setTimeout(() => {
+    void refreshData();
+    void refreshPermissionRequests();
+  }, 0);
 
   const handleFocus = () => {
     void refreshData(true);
     void refreshPermissionRequests();
+    if (editingClass?.id) {
+      void refreshParticipants(editingClass.id);
+    }
   };
 
     window.addEventListener("focus", handleFocus);
-
-    const channel = supabase
-      .channel(`trainer-class-management-${crypto.randomUUID()}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "classes" },
-        () => {
-          void refreshData(true);
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "class_reservations" },
-        () => {
-          void refreshData(true);
-          if (editingClass?.id) {
-            void refreshParticipants(editingClass.id);
-          }
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` },
-        () => {
-          void refreshPermissionRequests();
-          void refreshData(true);
-        }
-      )
-      .subscribe();
+    const pollId = window.setInterval(handleFocus, 20000);
 
     return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(pollId);
       window.removeEventListener("focus", handleFocus);
-      void supabase.removeChannel(channel);
     };
-  }, [refreshData, refreshParticipants, refreshPermissionRequests, editingClass?.id, trainerId]);
+  }, [refreshData, refreshParticipants, refreshPermissionRequests, editingClass?.id]);
 
   const requestableTypes = useMemo(
     () => CLASS_TYPES.filter((item) => !specialties.includes(item.category)),

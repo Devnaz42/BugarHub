@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
 import SocialIcon from "../components/SocialIcon";
-import { supabase } from "../lib/supabaseClient";
+import { AUTH_CHANGED_EVENT, apiGetMe, getAccessToken } from "../lib/apiClient";
 import { getMemberPTEntitlement } from "../utils/ptBookingData";
 
 const publicServiceMenu = [
@@ -359,10 +359,10 @@ function LandingPage() {
   let isMounted = true;
   let requestNumber = 0;
 
-  async function loadProfile(session) {
+  async function loadProfile() {
     const currentRequest = ++requestNumber;
 
-    if (!session?.user) {
+    if (!getAccessToken()) {
       if (isMounted) {
         setAuthProfile(null);
         setAuthLoading(false);
@@ -370,44 +370,31 @@ function LandingPage() {
       return;
     }
 
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("id, full_name, email, role")
-      .eq("id", session.user.id)
-      .maybeSingle();
-
-    if (!isMounted || currentRequest !== requestNumber) return;
-
-    if (error) {
-      console.error("Landing page profile error:", error);
+    try {
+      const profile = await apiGetMe();
+      if (!isMounted || currentRequest !== requestNumber) return;
+      setAuthProfile(profile || null);
+    } catch {
+      if (!isMounted || currentRequest !== requestNumber) return;
       setAuthProfile(null);
-    } else {
-      setAuthProfile(
-        profile
-          ? {
-              ...profile,
-              email: profile.email || session.user.email,
-            }
-          : null
-      );
+    } finally {
+      if (isMounted && currentRequest === requestNumber) {
+        setAuthLoading(false);
+      }
     }
-
-    setAuthLoading(false);
   }
 
-  // Dengarkan status login dan logout Supabase.
-  const {
-    data: { subscription },
-  } = supabase.auth.onAuthStateChange((_event, session) => {
-    // Jalankan di luar callback autentikasi agar tidak mengunci proses Supabase.
-    window.setTimeout(() => {
-      if (isMounted) loadProfile(session);
-    }, 0);
-  });
+  void loadProfile();
+
+  const handleAuthChange = () => {
+    void loadProfile();
+  };
+
+  window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChange);
 
   return () => {
     isMounted = false;
-    subscription.unsubscribe();
+    window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChange);
   };
 }, []);
 

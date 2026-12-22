@@ -1,4 +1,4 @@
-import { supabase } from "../lib/supabaseClient";
+import { apiGetMe, getAccessToken, getStoredAuthUser } from "../lib/apiClient";
 import {
   fetchMemberClassReservations,
   fetchPublishedClasses,
@@ -162,8 +162,28 @@ function getDayOfYear(date) {
 }
 
 export async function fetchMemberNotificationContext() {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData?.user) {
+  if (!getAccessToken()) {
+    return {
+      userId: null,
+      settings: { ...DEFAULT_MEMBER_SETTINGS },
+      reservations: [],
+      publishedClasses: [],
+      ptBookings: [],
+      membershipData: null,
+    };
+  }
+
+  let userId = getStoredAuthUser()?.id || null;
+  if (!userId) {
+    try {
+      const me = await apiGetMe();
+      userId = me?.id || null;
+    } catch {
+      userId = null;
+    }
+  }
+
+  if (!userId) {
     return {
       userId: null,
       settings: { ...DEFAULT_MEMBER_SETTINGS },
@@ -189,7 +209,7 @@ export async function fetchMemberNotificationContext() {
   ]);
 
   return {
-    userId: authData.user.id,
+    userId,
     settings:
       settingsResult.status === "fulfilled"
         ? settingsResult.value

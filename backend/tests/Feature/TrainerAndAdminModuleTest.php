@@ -490,8 +490,8 @@ class TrainerAndAdminModuleTest extends TestCase
                     'alg' => 'ES256',
                     'use' => 'sig',
                     'kid' => $this->kid,
-                    'x' => rtrim(strtr(base64_encode($details['ec']['x']), '+/', '-_'), '='),
-                    'y' => rtrim(strtr(base64_encode($details['ec']['y']), '+/', '-_'), '='),
+                    'x' => rtrim(strtr(base64_encode(str_pad($details['ec']['x'], 32, "\0", STR_PAD_LEFT)), '+/', '-_'), '='),
+                    'y' => rtrim(strtr(base64_encode(str_pad($details['ec']['y'], 32, "\0", STR_PAD_LEFT)), '+/', '-_'), '='),
                 ],
             ],
         ];

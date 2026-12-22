@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Logo from "../../components/Logo";
 import { clearStaffSessions, setStaffSession } from "../../utils/staffSession";
-import { supabase } from "../../lib/supabaseClient";
+import { apiForgotPassword, apiLogin } from "../../lib/apiClient";
 
 function EyeIcon({ visible }) {
   return visible ? (
@@ -41,89 +41,22 @@ async function handleSubmit(event) {
   const email = staffId.trim().toLowerCase();
 
   try {
-    // 1. Login menggunakan Supabase Auth
-    const { data: authData, error: authError } =
-      await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+    const session = await apiLogin({
+      email,
+      password,
+      portal: "staff",
+      remember: rememberMe,
+    });
 
-
-if (authError) {
-  console.error("Supabase Auth Error:", {
-    message: authError.message,
-    status: authError.status,
-    code: authError.code,
-  });
-
-  setNotice(`Login gagal: ${authError.message}`);
-  return;
-}
-
-if (!authData.user) {
-  console.error("Supabase tidak mengembalikan data user.");
-  setNotice("Data pengguna tidak ditemukan.");
-  return;
-}
-
-console.log("Supabase Auth berhasil:", authData.user.id);
-
-
-    // 2. Ambil profil pengguna dari database
-    const { data: profile, error: profileError } =
-      await supabase
-        .from("profiles")
-        .select("id, full_name, email, avatar_url, role, status")
-        .eq("id", authData.user.id)
-        .single();
-
-    if (profileError || !profile) {
-      await supabase.auth.signOut();
-      setNotice("Profil pengguna tidak ditemukan.");
+    const profile = session?.user;
+    if (!profile) {
+      setNotice("Data pengguna tidak ditemukan.");
       return;
     }
 
-    // 3. Pastikan akun aktif
-    if (profile.status !== "active") {
-      await supabase.auth.signOut();
-      setNotice("Akun kamu sedang tidak aktif.");
-      return;
-    }
+    const specialties = profile.trainer_profile?.specializations || [];
+    const avatar = profile.trainer_profile?.avatar_url || profile.avatar_url || "";
 
-    // 4. Pastikan akun memiliki role Admin atau Trainer
-    if (!["admin", "trainer"].includes(profile.role)) {
-      await supabase.auth.signOut();
-      setNotice("Akun ini tidak memiliki akses staf.");
-      return;
-    }
-
-    let specialties = [];
-    let avatar = profile.avatar_url || "";
-
-    // 5. Ambil informasi khusus Trainer
-    if (profile.role === "trainer") {
-      const { data: trainerProfile, error: trainerError } =
-        await supabase
-          .from("trainer_profiles")
-          .select("specializations, avatar_url, status")
-          .eq("user_id", profile.id)
-          .maybeSingle();
-
-      if (
-        trainerError ||
-        !trainerProfile ||
-        trainerProfile.status !== "active"
-      ) {
-        await supabase.auth.signOut();
-        setNotice("Profil Trainer belum tersedia atau tidak aktif.");
-        return;
-      }
-
-      specialties = trainerProfile.specializations || [];
-      avatar = trainerProfile.avatar_url || avatar;
-    }
-
-    // 6. Simpan metadata sesi staf (tetap diverifikasi ulang oleh Supabase Auth)
     setStaffSession(profile.role, {
       id: profile.id,
       username: profile.email,
@@ -135,16 +68,14 @@ console.log("Supabase Auth berhasil:", authData.user.id);
       specialties,
     }, { remember: rememberMe });
 
-    // 7. Arahkan pengguna sesuai role
     if (profile.role === "admin") {
       navigate("/admin/dashboard", { replace: true });
     } else {
       navigate("/trainer/dashboard", { replace: true });
     }
-
   } catch (error) {
     console.error("Login error:", error);
-    setNotice("Terjadi kesalahan koneksi. Silakan coba lagi.");
+    setNotice(error.message || "Terjadi kesalahan koneksi. Silakan coba lagi.");
   }
 }
 
@@ -156,11 +87,15 @@ console.log("Supabase Auth berhasil:", authData.user.id);
       return;
     }
     setNotice("");
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/admin/reset-password`,
-    });
-    if (error) setNotice(`Tautan reset gagal dikirim: ${error.message}`);
-    else setNotice("Jika email terdaftar dan dapat menerima email, tautan reset password akan dikirim ke alamat tersebut.");
+    try {
+      await apiForgotPassword({
+        email,
+        redirectTo: `${window.location.origin}/admin/reset-password`,
+      });
+      setNotice("Jika email terdaftar dan dapat menerima email, tautan reset password akan dikirim ke alamat tersebut.");
+    } catch (error) {
+      setNotice(`Tautan reset gagal dikirim: ${error.message}`);
+    }
   }
 
   return (

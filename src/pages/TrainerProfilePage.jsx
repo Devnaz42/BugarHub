@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import TrainerPageLayout from "../components/TrainerPageLayout";
 import { AdminIcon } from "../components/AdminSidebar";
 import { getStaffSession, updateTrainerSessionProfile } from "../utils/staffSession";
-import { supabase } from "../lib/supabaseClient";
+import { apiUpdatePassword } from "../lib/apiClient";
 import { compressProfileImage } from "../utils/profileImage";
 import { fetchCurrentTrainerProfile, uploadCurrentTrainerAvatar } from "../utils/trainerProfileSupabaseData";
 import {
@@ -36,11 +36,17 @@ function ChangePasswordCard() {
     if (newPassword.length < 8) { setError("Kata sandi baru minimal 8 karakter."); return; }
     if (newPassword !== confirmPassword) { setError("Konfirmasi kata sandi baru belum sama."); return; }
     setBusy(true);
-    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword, current_password: currentPassword });
-    setBusy(false);
-    if (updateError) { setError(updateError.message || "Kata sandi gagal diperbarui."); return; }
-    setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
-    setMessage("Kata sandi berhasil diganti.");
+    try {
+      await apiUpdatePassword({ currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setMessage("Kata sandi berhasil diganti.");
+    } catch (updateError) {
+      setError(updateError.message || "Kata sandi gagal diperbarui.");
+    } finally {
+      setBusy(false);
+    }
   }
   return <section className="rounded-2xl border border-[#e5e9ef] bg-white p-5 sm:p-6">
     <h2 className="text-base font-extrabold text-[#263346]">Keamanan akun</h2><p className="mt-1 text-xs leading-5 text-[#8a97aa]">Ganti kata sandi sementara setelah menerima akses akun trainer.</p>
@@ -111,12 +117,10 @@ function TrainerProfilePage() {
     };
     window.addEventListener("focus", refreshAll);
     void refreshRequests();
-    const channel = supabase.channel(`trainer-profile-requests-${trainerId}-${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` }, refreshAll)
-      .subscribe();
+    const pollId = window.setInterval(refreshAll, 20000);
     return () => {
       active = false;
-      void supabase.removeChannel(channel);
+      window.clearInterval(pollId);
       window.removeEventListener("focus", refreshAll);
     };
   }, [trainerId]);

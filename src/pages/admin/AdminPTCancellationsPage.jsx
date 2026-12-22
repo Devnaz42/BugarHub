@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "../../lib/supabaseClient";
+import { apiRequest } from "../../lib/apiClient";
 import AdminSidebar, { AdminIcon } from "../../components/AdminSidebar";
 
 function formatDate(value) {
@@ -22,61 +22,8 @@ function formatRequestedAt(value) {
 }
 
 async function fetchCancellationRequests() {
-  // Ambil booking tanpa embedded relation agar tidak bergantung pada
-  // relasi PostgREST yang berbeda untuk member_id dan trainer_id.
-  const { data: bookingRows, error: bookingError } = await supabase
-    .from("pt_bookings")
-    .select(`
-      id,
-      member_id,
-      trainer_id,
-      booking_date,
-      start_time,
-      end_time,
-      activity,
-      location,
-      status,
-      cancellation_reason,
-      pt_credit_charged,
-      refund_processed,
-      created_at
-    `)
-    .eq("status", "cancellation_requested")
-    .order("created_at", { ascending: false });
-
-  if (bookingError) throw bookingError;
-
-  const rows = bookingRows || [];
-  if (rows.length === 0) return [];
-
-  // Ambil nama Member dan Trainer secara terpisah.
-  // Admin boleh membaca nama dari profiles melalui policy Admin.
-  const profileIds = [
-    ...new Set(
-      rows.flatMap((row) => [row.member_id, row.trainer_id]).filter(Boolean)
-    ),
-  ];
-
-  const { data: profileRows, error: profileError } = await supabase
-    .from("profiles")
-    .select("id, full_name")
-    .in("id", profileIds);
-
-  if (profileError) throw profileError;
-
-  const namesById = new Map(
-    (profileRows || []).map((profile) => [profile.id, profile.full_name])
-  );
-
-  return rows.map((row) => ({
-    ...row,
-    member: {
-      full_name: namesById.get(row.member_id) || "Member",
-    },
-    trainer: {
-      full_name: namesById.get(row.trainer_id) || "Trainer",
-    },
-  }));
+  const data = await apiRequest("/admin/pt-cancellations");
+  return data?.requests || [];
 }
 
 function RequestCard({ request, onDecision, saving }) {
@@ -244,16 +191,12 @@ function AdminPTCancellationsPage() {
     setActionError("");
 
     try {
-      const note = adminNote.trim() || null;
-      const { error } = await supabase.rpc("admin_resolve_pt_cancellation", {
-        p_booking_id: selectedRequest.id,
-        p_approve: decision,
-        // Saat menolak, wajib simpan alasan Admin. Saat menyetujui,
-        // null akan mempertahankan alasan pembatalan dari pengaju.
-        p_admin_note: note,
+      await apiRequest(`/admin/pt-cancellations/${encodeURIComponent(selectedRequest.id)}/resolve`, {
+        method: "POST",
+        body: {
+          decision: decision ? "approve" : "reject",
+        },
       });
-
-      if (error) throw error;
 
       setNotice(
         decision
