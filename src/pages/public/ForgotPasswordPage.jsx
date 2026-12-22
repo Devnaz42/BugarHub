@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import Logo from "../components/Logo";
-import loginBackground from "../assets/login-background.jpg";
+import Logo from "../../components/Logo";
+import loginBackground from "../../assets/login-background.jpg";
 
 
 function MailIcon({ className = "h-5 w-5" }) {

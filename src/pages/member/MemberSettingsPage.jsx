@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import MemberHeader from "../components/MemberHeader";
-import { MemberNoticeCard } from "../components/MemberUi";
-import { fetchCurrentMemberProfile } from "../utils/memberProfileSupabaseData";
+import MemberHeader from "../../components/MemberHeader";
+import { MemberNoticeCard } from "../../components/MemberUi";
+import { fetchCurrentMemberProfile } from "../../utils/memberProfileSupabaseData";
 import {
   DEFAULT_MEMBER_SETTINGS,
   fetchCurrentMemberSettings,
   saveCurrentMemberSettings,
-} from "../utils/memberSettingsSupabaseData";
-import { dispatchMemberSettingsUpdated } from "../utils/memberNotificationData";
+} from "../../utils/memberSettingsSupabaseData";
+import { dispatchMemberSettingsUpdated } from "../../utils/memberNotificationData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const paths = {

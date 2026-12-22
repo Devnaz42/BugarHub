@@ -125,12 +125,12 @@ class MidtransClient
             $currentStatus = (string) ($statusData['transaction_status'] ?? '');
             $fraudStatus = (string) ($statusData['fraud_status'] ?? '');
 
-            if ($statusResponse['ok'] && $currentStatus === 'cancel') {
+            if ($statusResponse['ok'] && in_array($currentStatus, ['cancel', 'expire', 'deny'], true)) {
                 return [
                     'ok' => true,
-                    'midtransStatus' => 'cancel',
+                    'midtransStatus' => $currentStatus,
                     'statusCode' => (string) ($statusData['status_code'] ?? ($cancelCode ?: '200')),
-                    'message' => 'Transaksi Midtrans sudah dibatalkan.',
+                    'message' => 'Transaksi Midtrans sudah tidak aktif.',
                 ];
             }
 
@@ -144,14 +144,22 @@ class MidtransClient
                 ];
             }
 
-            if ($statusResponse['ok'] && $currentStatus === 'expire') {
-                return [
-                    'ok' => false,
-                    'expired' => true,
-                    'midtransStatus' => 'expire',
-                    'statusCode' => (string) ($statusData['status_code'] ?? $cancelCode),
-                    'message' => 'Transaksi Midtrans sudah kedaluwarsa.',
-                ];
+            // Pada beberapa channel Midtrans Core API (seperti QRIS), endpoint /cancel
+            // dapat mengembalikan 500/412 untuk transaksi pending; gunakan /expire sebagai fallback resmi.
+            if ($statusResponse['ok'] && $currentStatus === 'pending') {
+                $expireResponse = $this->request('/v2/'.rawurlencode($midtransOrderId).'/expire', 'POST');
+                $expireData = $expireResponse['data'];
+                $expireCode = (string) ($expireData['status_code'] ?? '');
+                $expireStatus = (string) ($expireData['transaction_status'] ?? '');
+
+                if ($expireCode === '407' || $expireCode === '200' || $expireStatus === 'expire') {
+                    return [
+                        'ok' => true,
+                        'midtransStatus' => $expireStatus !== '' ? $expireStatus : 'expire',
+                        'statusCode' => $expireCode !== '' ? $expireCode : '407',
+                        'message' => 'Transaksi Midtrans berhasil dibatalkan.',
+                    ];
+                }
             }
 
             return [

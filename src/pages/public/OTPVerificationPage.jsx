@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import Logo from "../components/Logo";
-import loginBackground from "../assets/login-background.jpg";
+import Logo from "../../components/Logo";
+import loginBackground from "../../assets/login-background.jpg";
 
 function ArrowRightIcon({ className = "h-5 w-5" }) {
   return (

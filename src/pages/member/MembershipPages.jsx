@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
-import MemberHeader from "../components/MemberHeader";
-import Logo from "../components/Logo";
-import SocialIcon from "../components/SocialIcon";
-import { MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
-import { readDemoMember } from "../utils/demoData";
-import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import MemberHeader from "../../components/MemberHeader";
+import Logo from "../../components/Logo";
+import SocialIcon from "../../components/SocialIcon";
+import { MemberNoticeCard, MemberStatusPill } from "../../components/MemberUi";
+import { readDemoMember } from "../../utils/demoData";
+import { getMemberPTEntitlement, MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../../utils/ptBookingData";
 import {
   createMembershipCheckoutDraft,
   readMembershipCheckoutDraft,
@@ -14,7 +14,7 @@ import {
   getMembershipPurchaseSummary,
   MEMBERSHIP_UPDATED_EVENT,
   rupiah,
-} from "../utils/membershipPurchaseData";
+} from "../../utils/membershipPurchaseData";
 import {
   fetchMembershipCatalog,
   fetchMemberMembershipData,
@@ -22,10 +22,10 @@ import {
   createMembershipOrder,
   fetchMembershipOrder,
   chargeMidtransOrder,
-} from "../utils/membershipSupabaseData";
-import MembershipOrderStatus from "../components/MembershipOrderStatus";
-import PaymentChannelDropdown from "../components/PaymentChannelDropdown";
-import PendingPaymentNotice from "../components/PendingPaymentNotice";
+} from "../../utils/membershipSupabaseData";
+import MembershipOrderStatus from "../../components/MembershipOrderStatus";
+import PaymentChannelDropdown from "../../components/PaymentChannelDropdown";
+import PendingPaymentNotice from "../../components/PendingPaymentNotice";
 
 
 const paymentChannelOptions = [
@@ -507,7 +507,15 @@ useEffect(() => {
       return;
     }
     const nextType = draft.planId ? "membership" : "tokens";
-    const next = { ...draft, purchaseType: nextType, status: "payment_pending", receipt: null };
+    const next = {
+      ...draft,
+      purchaseType: nextType,
+      status: "payment_pending",
+      supabaseOrderId: null,
+      supabaseOrderTotal: null,
+      supabaseOrderLabel: null,
+      receipt: null,
+    };
     saveMembershipCheckoutDraft(member, next);
     navigate("/membership/payment");
   }
@@ -713,12 +721,6 @@ export function MembershipPaymentPage() {
       if (orderId) {
         const existingOrder = await fetchMembershipOrder(orderId).catch(() => null);
 
-        if (existingOrder?.paymentStatus === "paid" && existingOrder?.orderStatus === "paid") {
-          window.dispatchEvent(new Event(MEMBERSHIP_UPDATED_EVENT));
-          navigate("/membership/success", { replace: true });
-          return;
-        }
-
         if (isOrderStillPending(existingOrder)) {
           const expectedBackendMethod = method === "QRIS" ? "qris" : "virtual_account";
           if (existingOrder.paymentMethod && existingOrder.paymentMethod !== expectedBackendMethod) {
@@ -727,7 +729,7 @@ export function MembershipPaymentPage() {
             );
           }
         } else {
-          // Order lama sudah dibatalkan/kedaluwarsa; buat order baru.
+          // Order lama sudah dibayar/dibatalkan/kedaluwarsa; buat order baru.
           orderId = null;
         }
       }
@@ -876,7 +878,7 @@ export function MembershipQrisPage() {
 
         if (currentOrder?.paymentStatus === "paid" && currentOrder?.orderStatus === "paid") {
           window.dispatchEvent(new Event(MEMBERSHIP_UPDATED_EVENT));
-          navigate("/membership/success", { replace: true });
+          navigate(`/membership/success?orderId=${encodeURIComponent(orderId)}`, { replace: true });
           return;
         }
 
@@ -896,7 +898,7 @@ export function MembershipQrisPage() {
       } catch (err) {
         if (isMounted) {
           if (err?.alreadyPaid) {
-            navigate("/membership/success", { replace: true });
+            navigate(`/membership/success?orderId=${encodeURIComponent(orderId)}`, { replace: true });
             return;
           }
           setChargeError(
@@ -917,8 +919,12 @@ export function MembershipQrisPage() {
     };
   }, [orderId, retryCount, navigate]);
 
-  const handleOrderPaid = useCallback(() => {
-    navigate("/membership/success", { replace: true });
+  const handleOrderPaid = useCallback((paidOrder) => {
+    const paidOrderId = paidOrder?.id;
+    const target = paidOrderId
+      ? `/membership/success?orderId=${encodeURIComponent(paidOrderId)}`
+      : "/membership/success";
+    navigate(target, { replace: true });
   }, [navigate]);
 
   if (!draft) {
@@ -1064,7 +1070,7 @@ export function MembershipVirtualAccountPage() {
 
         if (existingOrder?.paymentStatus === "paid" && existingOrder?.orderStatus === "paid") {
           window.dispatchEvent(new Event(MEMBERSHIP_UPDATED_EVENT));
-          navigate("/membership/success", { replace: true });
+          navigate(`/membership/success?orderId=${encodeURIComponent(orderId)}`, { replace: true });
           return;
         }
 
@@ -1118,7 +1124,7 @@ export function MembershipVirtualAccountPage() {
         const result = await chargeMidtransOrder({
           orderId,
           channel: selectedChannel.midtransChannel,
-          callbackUrl: `${window.location.origin}/membership/success`,
+          callbackUrl: `${window.location.origin}/membership/success?orderId=${encodeURIComponent(orderId)}`,
         });
 
         if (isMounted) {
@@ -1127,7 +1133,7 @@ export function MembershipVirtualAccountPage() {
       } catch (err) {
         if (isMounted) {
           if (err?.alreadyPaid) {
-            navigate("/membership/success", { replace: true });
+            navigate(`/membership/success?orderId=${encodeURIComponent(orderId)}`, { replace: true });
             return;
           }
           setChargeData(null);
@@ -1159,8 +1165,12 @@ export function MembershipVirtualAccountPage() {
     navigate,
   ]);
 
-  const handleOrderPaid = useCallback(() => {
-    navigate("/membership/success", { replace: true });
+  const handleOrderPaid = useCallback((paidOrder) => {
+    const paidOrderId = paidOrder?.id;
+    const target = paidOrderId
+      ? `/membership/success?orderId=${encodeURIComponent(paidOrderId)}`
+      : "/membership/success";
+    navigate(target, { replace: true });
   }, [navigate]);
 
   if (!draft) {
@@ -1424,10 +1434,12 @@ export function MembershipVirtualAccountPage() {
 
 export function MembershipSuccessPage() {
   const member = useMemo(() => readDemoMember(), []);
-  const draft = useMemo(
+  const [searchParams] = useSearchParams();
+  const initialDraft = useMemo(
     () => readMembershipCheckoutDraft(member),
     [member]
   );
+  const targetOrderId = searchParams.get("orderId") || initialDraft?.supabaseOrderId || null;
 
   const navigate = useNavigate();
 
@@ -1440,16 +1452,14 @@ export function MembershipSuccessPage() {
     let isMounted = true;
 
     async function verifyPayment() {
-      if (!draft?.supabaseOrderId) {
+      if (!targetOrderId) {
         setError("ID pesanan tidak ditemukan.");
         setLoading(false);
         return;
       }
 
       try {
-        const result = await fetchMembershipOrder(
-          draft.supabaseOrderId
-        );
+        const result = await fetchMembershipOrder(targetOrderId);
 
         if (!isMounted) return;
 
@@ -1461,6 +1471,19 @@ export function MembershipSuccessPage() {
           result.paymentStatus === "paid" &&
           result.orderStatus === "paid"
         ) {
+          // Bersihkan supabaseOrderId pada draft agar transaksi berikutnya membuat order baru.
+          const latestDraft = readMembershipCheckoutDraft(member);
+          if (latestDraft && latestDraft.supabaseOrderId === result.id) {
+            saveMembershipCheckoutDraft(member, {
+              ...latestDraft,
+              status: "selecting",
+              supabaseOrderId: null,
+              supabaseOrderTotal: null,
+              supabaseOrderLabel: null,
+              receipt: null,
+            });
+          }
+
           const updatedMemberData =
             await fetchMemberMembershipData();
 
@@ -1486,17 +1509,20 @@ export function MembershipSuccessPage() {
     return () => {
       isMounted = false;
     };
-  }, [draft?.supabaseOrderId]);
+  }, [member, targetOrderId]);
 
   function returnToMembership() {
-    const nextDraft = {
-      ...draft,
-      status: "selecting",
-      supabaseOrderId: null,
-      receipt: null,
-    };
-
-    saveMembershipCheckoutDraft(member, nextDraft);
+    const latestDraft = readMembershipCheckoutDraft(member) || initialDraft;
+    if (latestDraft) {
+      saveMembershipCheckoutDraft(member, {
+        ...latestDraft,
+        status: "selecting",
+        supabaseOrderId: null,
+        supabaseOrderTotal: null,
+        supabaseOrderLabel: null,
+        receipt: null,
+      });
+    }
     navigate("/membership");
   }
 

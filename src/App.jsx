@@ -6,22 +6,28 @@ import MembershipRequiredRoute from "./components/MembershipRequiredRoute";
 import RequireMemberRoute from "./components/RequireMemberRoute";
 
 // Public pages
-import LandingPage from "./pages/LandingPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import ForgotPasswordPage from "./pages/ForgotPasswordPage";
-import OTPVerificationPage from "./pages/OTPVerificationPage";
+import LandingPage from "./pages/public/LandingPage";
+import LoginPage from "./pages/public/LoginPage";
+import RegisterPage from "./pages/public/RegisterPage";
+import ForgotPasswordPage from "./pages/public/ForgotPasswordPage";
+import OTPVerificationPage from "./pages/public/OTPVerificationPage";
 
 // Member pages
-import MemberDashboard from "./pages/MemberDashboard";
-import BookPTPage from "./pages/BookPTPage";
-import JadwalKelasPage from "./pages/JadwalKelasPage";
-import JadwalSayaPage from "./pages/JadwalSayaPage";
-import MemberProfilePage from "./pages/MemberProfilePage";
-import MemberSettingsPage from "./pages/MemberSettingsPage";
-import { MembershipPage, MembershipPaymentPage, MembershipQrisPage, MembershipVirtualAccountPage, MembershipSuccessPage } from "./pages/MembershipPages";
+import MemberDashboard from "./pages/member/MemberDashboard";
+import BookPTPage from "./pages/member/BookPTPage";
+import JadwalKelasPage from "./pages/member/JadwalKelasPage";
+import JadwalSayaPage from "./pages/member/JadwalSayaPage";
+import MemberProfilePage from "./pages/member/MemberProfilePage";
+import MemberSettingsPage from "./pages/member/MemberSettingsPage";
+import {
+  MembershipPage,
+  MembershipPaymentPage,
+  MembershipQrisPage,
+  MembershipVirtualAccountPage,
+  MembershipSuccessPage,
+} from "./pages/member/MembershipPages";
 
-// Staff pages
+// Admin pages
 import AdminLoginPage from "./pages/admin/AdminLoginPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminMembersPage from "./pages/admin/AdminMembersPage";
@@ -31,12 +37,14 @@ import AdminReportsPage from "./pages/admin/AdminReportsPage";
 import AdminProfilePage from "./pages/admin/AdminProfilePage";
 import AdminPTCancellationsPage from "./pages/admin/AdminPTCancellationsPage";
 import AdminResetPasswordPage from "./pages/admin/AdminResetPasswordPage";
-import TrainerDashboardPage from "./pages/TrainerDashboardPage";
+
+// Trainer pages
+import TrainerDashboardPage from "./pages/trainer/TrainerDashboardPage";
 import TrainerSchedulePage from "./pages/trainer/TrainerSchedulePage";
 import TrainerBookingsPage from "./pages/trainer/TrainerBookingsPage";
 import TrainerClassesPage from "./pages/trainer/TrainerClassesPage";
 import TrainerStatisticsPage from "./pages/trainer/TrainerStatisticsPage";
-import TrainerProfilePage from "./pages/TrainerProfilePage";
+import TrainerProfilePage from "./pages/trainer/TrainerProfilePage";
 
 function RequireStaffRole({ role, children }) {
   const session = getStaffSession();

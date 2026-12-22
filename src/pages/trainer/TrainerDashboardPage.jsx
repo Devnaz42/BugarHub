@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import TrainerPageLayout from "../components/TrainerPageLayout";
-import { AdminIcon } from "../components/AdminSidebar";
-import { getStaffSession } from "../utils/staffSession";
+import TrainerPageLayout from "../../components/TrainerPageLayout";
+import { AdminIcon } from "../../components/AdminSidebar";
+import { getStaffSession } from "../../utils/staffSession";
 import {
   formatDate,
   sessionStatusLabel,
-} from "../utils/trainerWorkspaceData";
-import { fetchCurrentTrainerClassParticipants } from "../utils/classSupabaseData";
-import { apiRequest } from "../lib/apiClient";
+} from "../../utils/trainerWorkspaceData";
+import { fetchCurrentTrainerClassParticipants } from "../../utils/classSupabaseData";
+import { apiRequest } from "../../lib/apiClient";
 
 function statusStyle(status) {
   if (status === "requested") return "bg-blue-50 text-blue-700";

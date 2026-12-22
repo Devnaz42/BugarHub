@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import heroImage from "../assets/hero.png";
-import MemberHeader from "../components/MemberHeader";
-import { readDemoMember } from "../utils/demoData";
-import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../utils/ptBookingData";
-import { MEMBERSHIP_UPDATED_EVENT } from "../utils/membershipPurchaseData";
-import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
-import PendingPaymentNotice from "../components/PendingPaymentNotice";
-import { MemberStatusPill } from "../components/MemberUi";
+import heroImage from "../../assets/hero.png";
+import MemberHeader from "../../components/MemberHeader";
+import { readDemoMember } from "../../utils/demoData";
+import { MEMBER_PT_ENTITLEMENT_UPDATED_EVENT } from "../../utils/ptBookingData";
+import { MEMBERSHIP_UPDATED_EVENT } from "../../utils/membershipPurchaseData";
+import { fetchMemberMembershipData } from "../../utils/membershipSupabaseData";
+import PendingPaymentNotice from "../../components/PendingPaymentNotice";
+import { MemberStatusPill } from "../../components/MemberUi";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {

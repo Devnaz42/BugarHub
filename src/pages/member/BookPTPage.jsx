@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import Logo from "../components/Logo";
-import MemberHeader from "../components/MemberHeader";
-import SocialIcon from "../components/SocialIcon";
-import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
-import { fetchMemberMembershipData } from "../utils/membershipSupabaseData";
-import { dispatchMemberScheduleUpdated } from "../utils/memberNotificationData";
+import Logo from "../../components/Logo";
+import MemberHeader from "../../components/MemberHeader";
+import SocialIcon from "../../components/SocialIcon";
+import { MemberBadgeChip, MemberNoticeCard } from "../../components/MemberUi";
+import { fetchMemberMembershipData } from "../../utils/membershipSupabaseData";
+import { dispatchMemberScheduleUpdated } from "../../utils/memberNotificationData";
 import {
   createSupabasePTBooking,
   fetchActiveTrainers,
   fetchAvailablePTSlots,
-} from "../utils/ptBookingSupabaseData";
+} from "../../utils/ptBookingSupabaseData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {

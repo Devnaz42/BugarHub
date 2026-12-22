@@ -49,7 +49,7 @@ class AdminDashboardController extends Controller
             ->select(['id', 'booking_date', 'status'])
             ->where('booking_date', '>=', $today)
             ->where('booking_date', '<', $weekEnd)
-            ->whereNotIn('status', ['cancelled', 'rejected', 'declined'])
+            ->where('status', '!=', 'cancelled')
             ->get();
 
         $orders = DB::table('membership_orders')

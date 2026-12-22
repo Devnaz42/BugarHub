@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import TrainerPageLayout from "../components/TrainerPageLayout";
-import { AdminIcon } from "../components/AdminSidebar";
-import { getStaffSession, updateTrainerSessionProfile } from "../utils/staffSession";
-import { apiUpdatePassword } from "../lib/apiClient";
-import { compressProfileImage } from "../utils/profileImage";
-import { fetchCurrentTrainerProfile, uploadCurrentTrainerAvatar } from "../utils/trainerProfileSupabaseData";
+import TrainerPageLayout from "../../components/TrainerPageLayout";
+import { AdminIcon } from "../../components/AdminSidebar";
+import { getStaffSession, updateTrainerSessionProfile } from "../../utils/staffSession";
+import { apiUpdatePassword } from "../../lib/apiClient";
+import { compressProfileImage } from "../../utils/profileImage";
+import { fetchCurrentTrainerProfile, uploadCurrentTrainerAvatar } from "../../utils/trainerProfileSupabaseData";
 import {
   getTrainerProfileChangeRequests,
   requestTrainerProfileChange,
-} from "../utils/trainerPermissionRequests";
+} from "../../utils/trainerPermissionRequests";
 
 function statusStyle(status) {
   if (status === "approved") return "bg-[#e9f8f1] text-emerald-700";

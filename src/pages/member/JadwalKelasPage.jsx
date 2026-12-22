@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import Logo from "../components/Logo";
-import MemberHeader from "../components/MemberHeader";
-import SocialIcon from "../components/SocialIcon";
-import { MemberBadgeChip, MemberNoticeCard, MemberStatusPill } from "../components/MemberUi";
+import Logo from "../../components/Logo";
+import MemberHeader from "../../components/MemberHeader";
+import SocialIcon from "../../components/SocialIcon";
+import { MemberBadgeChip, MemberNoticeCard, MemberStatusPill } from "../../components/MemberUi";
 import {
   bookClass,
   fetchMemberClassReservations,
   fetchPublishedClasses,
-} from "../utils/classSupabaseData";
-import { dispatchMemberScheduleUpdated } from "../utils/memberNotificationData";
+} from "../../utils/classSupabaseData";
+import { dispatchMemberScheduleUpdated } from "../../utils/memberNotificationData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const common = {

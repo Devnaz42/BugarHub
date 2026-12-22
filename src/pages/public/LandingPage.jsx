@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import Logo from "../components/Logo";
-import SocialIcon from "../components/SocialIcon";
-import { AUTH_CHANGED_EVENT, apiGetMe, getAccessToken } from "../lib/apiClient";
-import { getMemberPTEntitlement } from "../utils/ptBookingData";
+import Logo from "../../components/Logo";
+import SocialIcon from "../../components/SocialIcon";
+import { AUTH_CHANGED_EVENT, apiGetMe, getAccessToken } from "../../lib/apiClient";
+import { getMemberPTEntitlement } from "../../utils/ptBookingData";
 
 const publicServiceMenu = [
   { label: "Book PT", description: "Pilih personal trainer", type: "trainer" },

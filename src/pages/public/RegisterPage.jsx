@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import Logo from "../components/Logo";
-import loginBackground from "../assets/login-background.jpg";
-import { apiRegister } from "../lib/apiClient";
+import Logo from "../../components/Logo";
+import loginBackground from "../../assets/login-background.jpg";
+import { apiRegister } from "../../lib/apiClient";
 
 
 function UserIcon({ className = "h-5 w-5" }) {

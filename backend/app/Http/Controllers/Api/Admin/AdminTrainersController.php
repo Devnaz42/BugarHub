@@ -43,7 +43,7 @@ class AdminTrainersController extends Controller
 
         $bookings = DB::table('pt_bookings')
             ->select(['id', 'trainer_id', 'activity', 'booking_date', 'start_time', 'end_time', 'location', 'status'])
-            ->whereNotIn('status', ['cancelled', 'rejected'])
+            ->where('status', '!=', 'cancelled')
             ->orderBy('booking_date')
             ->orderBy('start_time')
             ->get();

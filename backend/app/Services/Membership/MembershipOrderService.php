@@ -389,7 +389,7 @@ class MembershipOrderService
             'billKey' => $order->payment_bill_key ?? null,
             'deeplinkUrl' => $order->payment_deeplink_url ?? null,
             'expiresAt' => $order->expires_at ?? null,
-            'paidAt' => $order->paid_at ?? null,
+            'paidAt' => $order->paid_at ?? ((string) $order->payment_status === 'paid' ? ($order->updated_at ?? null) : null),
             'createdAt' => $order->created_at ?? null,
             'items' => $items,
         ];
@@ -514,7 +514,6 @@ class MembershipOrderService
                 ->update([
                     'payment_status' => 'paid',
                     'order_status' => 'paid',
-                    'paid_at' => $nowIso,
                     'updated_at' => $nowIso,
                     'payment_charge_in_progress_at' => null,
                     'payment_charge_lock_token' => null,

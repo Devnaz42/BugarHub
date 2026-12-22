@@ -341,6 +341,49 @@ class MembershipMidtransTest extends TestCase
         $this->assertSame('cancelled', DB::table('membership_orders')->where('id', $orderId)->value('order_status'));
     }
 
+    public function test_cancel_midtrans_falls_back_to_expire_when_qris_cancel_returns_500(): void
+    {
+        Http::fake([
+            'https://example.supabase.co/auth/v1/.well-known/jwks.json' => Http::response($this->jwksPayload, 200),
+            'https://api.sandbox.midtrans.com/v2/*/cancel' => Http::response([
+                'status_code' => '500',
+                'status_message' => 'Sorry. Our system is recovering from unexpected issues. Please retry.',
+            ], 500),
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response([
+                'status_code' => '201',
+                'transaction_status' => 'pending',
+            ], 200),
+            'https://api.sandbox.midtrans.com/v2/*/expire' => Http::response([
+                'status_code' => '407',
+                'transaction_status' => 'expire',
+                'status_message' => 'Success, transaction is expired',
+            ], 200),
+        ]);
+
+        $token = $this->memberToken();
+
+        $orderId = (string) $this->withToken($token)
+            ->postJson('/api/member/membership/orders', [
+                'item_type' => 'membership',
+                'membership_plan_id' => $this->silverPlanId,
+                'quantity' => 1,
+                'payment_method' => 'qris',
+            ])
+            ->assertCreated()
+            ->json('order.orderId');
+
+        DB::table('membership_orders')
+            ->where('id', $orderId)
+            ->update(['midtrans_order_id' => 'cancel-qris-fallback-1']);
+
+        $this->withToken($token)
+            ->postJson('/api/member/payments/midtrans/cancel', ['orderId' => $orderId])
+            ->assertOk()
+            ->assertJsonPath('status', 'cancelled');
+
+        $this->assertSame('cancelled', DB::table('membership_orders')->where('id', $orderId)->value('order_status'));
+    }
+
     private function memberToken(): string
     {
         return JWT::encode([
@@ -468,7 +511,6 @@ class MembershipMidtransTest extends TestCase
             $table->string('payment_charge_in_progress_at')->nullable();
             $table->string('payment_charge_lock_token')->nullable();
             $table->string('expires_at')->nullable();
-            $table->string('paid_at')->nullable();
             $table->string('created_at')->nullable();
             $table->string('updated_at')->nullable();
         });

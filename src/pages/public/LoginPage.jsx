@@ -1,14 +1,14 @@
-import { apiLogin, apiLogout } from "../lib/apiClient";
+import { apiLogin, apiLogout } from "../../lib/apiClient";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import Logo from "../components/Logo";
-import loginBackground from "../assets/login-background.jpg";
+import Logo from "../../components/Logo";
+import loginBackground from "../../assets/login-background.jpg";
 import {
   DEMO_MEMBER_SESSION_KEY,
   getDemoMemberKey,
   getMemberInitials,
-} from "../utils/demoData";
-import { saveMemberPTEntitlement } from "../utils/ptBookingData";
+} from "../../utils/demoData";
+import { saveMemberPTEntitlement } from "../../utils/ptBookingData";
 
 function MailIcon({ className = "h-5 w-5" }) {
   return (

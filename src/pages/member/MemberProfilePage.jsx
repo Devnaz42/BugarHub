@@ -1,16 +1,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import MemberHeader from "../components/MemberHeader";
-import { MemberBadgeChip, MemberNoticeCard } from "../components/MemberUi";
-import { getMemberInitials } from "../utils/demoData";
+import MemberHeader from "../../components/MemberHeader";
+import { MemberBadgeChip, MemberNoticeCard } from "../../components/MemberUi";
+import { getMemberInitials } from "../../utils/demoData";
 
 import {
   fetchCurrentMemberProfile,
   updateCurrentMemberProfile,
   uploadCurrentMemberAvatar,
   removeCurrentMemberAvatar,
-} from "../utils/memberProfileSupabaseData";
+} from "../../utils/memberProfileSupabaseData";
 
 function Icon({ name, className = "h-5 w-5" }) {
   const paths = {
