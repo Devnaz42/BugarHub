@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { getStaffSession } from "./utils/staffSession";
+import { clearStaffSessions, getStaffSession } from "./utils/staffSession";
+import { supabase } from "./lib/supabaseClient";
 import MembershipRequiredRoute from "./components/MembershipRequiredRoute";
 import RequireMemberRoute from "./components/RequireMemberRoute";
 
@@ -29,6 +31,7 @@ import AdminClassSchedulePage from "./pages/admin/AdminClassSchedulePage";
 import AdminReportsPage from "./pages/admin/AdminReportsPage";
 import AdminProfilePage from "./pages/admin/AdminProfilePage";
 import AdminPTCancellationsPage from "./pages/admin/AdminPTCancellationsPage";
+import AdminResetPasswordPage from "./pages/admin/AdminResetPasswordPage";
 import TrainerDashboardPage from "./pages/TrainerDashboardPage";
 import TrainerSchedulePage from "./pages/trainer/TrainerSchedulePage";
 import TrainerBookingsPage from "./pages/trainer/TrainerBookingsPage";
@@ -38,11 +41,56 @@ import TrainerProfilePage from "./pages/TrainerProfilePage";
 
 function RequireStaffRole({ role, children }) {
   const session = getStaffSession();
+  const userId = session?.id;
+  const [authorized, setAuthorized] = useState(null);
+
+  useEffect(() => {
+    if (!userId || session?.role !== role) return undefined;
+    let isMounted = true;
+    let isChecking = false;
+
+    async function checkStaffStatus() {
+      if (isChecking) return;
+      isChecking = true;
+      try {
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError || !user || user.id !== userId) throw new Error("Sesi staf tidak valid.");
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles").select("role, status").eq("id", userId).maybeSingle();
+        if (profileError || !profile || profile.role !== role || profile.status !== "active") {
+          throw new Error("Akun staf tidak aktif.");
+        }
+        if (role === "trainer") {
+          const { data: trainerProfile, error: trainerError } = await supabase
+            .from("trainer_profiles").select("status").eq("user_id", userId).maybeSingle();
+          if (trainerError || !trainerProfile || trainerProfile.status !== "active") {
+            throw new Error("Akun trainer tidak aktif.");
+          }
+        }
+        if (isMounted) setAuthorized(true);
+      } catch {
+        await supabase.auth.signOut().catch(() => {});
+        clearStaffSessions();
+        if (isMounted) setAuthorized(false);
+      } finally {
+        isChecking = false;
+      }
+    }
+
+    checkStaffStatus();
+    const intervalId = window.setInterval(checkStaffStatus, 10000);
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+    };
+  }, [role, session?.role, userId]);
 
   if (!session) return <Navigate to="/admin/login" replace />;
   if (session.role !== role) {
     return <Navigate to={session.role === "trainer" ? "/trainer/dashboard" : "/admin/dashboard"} replace />;
   }
+  if (authorized === false) return <Navigate to="/admin/login" replace />;
+  if (authorized !== true) return <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] text-sm text-[#7b899e]">Memeriksa status akun…</div>;
 
   return children;
 }
@@ -102,6 +150,7 @@ function App() {
 
       {/* One shared staff login for Admin and PT/Coach */}
       <Route path="/admin/login" element={<AdminLoginPage />} />
+      <Route path="/admin/reset-password" element={<AdminResetPasswordPage />} />
       {/* Backward-compatible path: old PT/Coach login URLs now use the shared staff form. */}
       <Route path="/trainer/login" element={<Navigate to="/admin/login" replace />} />
 

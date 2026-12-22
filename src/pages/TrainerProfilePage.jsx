@@ -2,16 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import TrainerPageLayout from "../components/TrainerPageLayout";
 import { AdminIcon } from "../components/AdminSidebar";
 import { getStaffSession } from "../utils/staffSession";
+import { supabase } from "../lib/supabaseClient";
 import { compressProfileImage } from "../utils/profileImage";
+import { setStaffSession } from "../utils/staffSession";
+import { fetchCurrentTrainerProfile, uploadCurrentTrainerAvatar } from "../utils/trainerProfileSupabaseData";
 import {
   getTrainerProfileChangeRequests,
   requestTrainerProfileChange,
-  TRAINER_PERMISSION_EVENT,
 } from "../utils/trainerPermissionRequests";
-
-function initials(name = "PT Coach") {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "PT";
-}
 
 function statusStyle(status) {
   if (status === "approved") return "bg-[#e9f8f1] text-emerald-700";
@@ -27,9 +25,39 @@ function statusLabel(status) {
   return "Menunggu persetujuan Admin";
 }
 
+function ChangePasswordCard() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault(); setMessage(""); setError("");
+    if (newPassword.length < 8) { setError("Kata sandi baru minimal 8 karakter."); return; }
+    if (newPassword !== confirmPassword) { setError("Konfirmasi kata sandi baru belum sama."); return; }
+    setBusy(true);
+    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword, currentPassword });
+    setBusy(false);
+    if (updateError) { setError(updateError.message || "Kata sandi gagal diperbarui."); return; }
+    setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+    setMessage("Kata sandi berhasil diganti.");
+  }
+  return <section className="rounded-2xl border border-[#e5e9ef] bg-white p-5 sm:p-6">
+    <h2 className="text-base font-extrabold text-[#263346]">Keamanan akun</h2><p className="mt-1 text-xs leading-5 text-[#8a97aa]">Ganti kata sandi sementara setelah menerima akses akun trainer.</p>
+    <form onSubmit={submit} className="mt-4 space-y-3">
+      <label className="block text-sm font-semibold text-[#344155]">Kata sandi saat ini<input required type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe5ed] px-3 text-sm font-normal" /></label>
+      <label className="block text-sm font-semibold text-[#344155]">Kata sandi baru<input required minLength={8} type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe5ed] px-3 text-sm font-normal" /></label>
+      <label className="block text-sm font-semibold text-[#344155]">Ulangi kata sandi baru<input required minLength={8} type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe5ed] px-3 text-sm font-normal" /></label>
+      {message && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{message}</p>}{error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
+      <button disabled={busy} className="min-h-10 w-full rounded-lg bg-[#ff6b00] px-4 text-sm font-bold text-white disabled:opacity-60">{busy ? "Memperbarui…" : "Ganti Kata Sandi"}</button>
+    </form>
+  </section>;
+}
+
 function TrainerProfilePage() {
   const [trainer, setTrainer] = useState(() => getStaffSession() || {});
-  const [requests, setRequests] = useState(getTrainerProfileChangeRequests);
+  const [requests, setRequests] = useState([]);
   const [profile, setProfile] = useState(() => {
     const current = getStaffSession() || {};
     return {
@@ -50,7 +78,15 @@ function TrainerProfilePage() {
   const hasPendingRequest = myRequests.some((item) => item.status === "pending");
 
   useEffect(() => {
-    const refreshRequests = () => setRequests(getTrainerProfileChangeRequests());
+    let active = true;
+    const refreshRequests = async () => {
+      try {
+        const rows = await getTrainerProfileChangeRequests();
+        if (active) setRequests(rows);
+      } catch (requestError) {
+        if (active) setError(requestError.message || "Permintaan profil gagal dimuat.");
+      }
+    };
     const refreshProfile = () => {
       const nextTrainer = getStaffSession() || {};
       setTrainer(nextTrainer);
@@ -62,14 +98,29 @@ function TrainerProfilePage() {
         avatar: nextTrainer.avatar || "",
       });
     };
-    window.addEventListener(TRAINER_PERMISSION_EVENT, refreshRequests);
-    window.addEventListener("storage", refreshRequests);
     window.addEventListener("storage", refreshProfile);
+    void refreshRequests();
+    const channel = supabase.channel(`trainer-profile-requests-${trainerId}-${crypto.randomUUID()}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` }, () => { void refreshRequests(); })
+      .subscribe();
     return () => {
-      window.removeEventListener(TRAINER_PERMISSION_EVENT, refreshRequests);
-      window.removeEventListener("storage", refreshRequests);
+      active = false;
+      void supabase.removeChannel(channel);
       window.removeEventListener("storage", refreshProfile);
     };
+  }, [trainerId]);
+
+  useEffect(() => {
+    let active = true;
+    fetchCurrentTrainerProfile().then((databaseTrainer) => {
+      if (!active) return;
+      setTrainer((current) => ({ ...current, ...databaseTrainer, role: "trainer" }));
+      setProfile((current) => ({ ...current, name: databaseTrainer.name, email: databaseTrainer.email, phone: databaseTrainer.phone, bio: databaseTrainer.bio, avatar: databaseTrainer.avatar }));
+      setStaffSession("trainer", { ...getStaffSession(), ...databaseTrainer, role: "trainer" });
+    }).catch((profileError) => {
+      if (active) setError(profileError.message || "Profil trainer gagal dimuat dari database.");
+    });
+    return () => { active = false; };
   }, []);
 
   function handleChange(event) {
@@ -85,9 +136,15 @@ function TrainerProfilePage() {
     setIsProcessingPhoto(true);
     setError("");
     try {
-      const avatar = await compressProfileImage(file);
+      const dataUrl = await compressProfileImage(file);
+      const response = await fetch(dataUrl);
+      const blob = await response.blob();
+      const compressedFile = new File([blob], "trainer-profile.jpg", { type: "image/jpeg" });
+      const avatar = await uploadCurrentTrainerAvatar(compressedFile);
       setProfile((current) => ({ ...current, avatar }));
-      setNotice("Foto dipilih. Perubahan akan dikirim setelah kamu menyimpan permintaan profil.");
+      setTrainer((current) => ({ ...current, avatar }));
+      setStaffSession("trainer", { ...getStaffSession(), avatar });
+      setNotice("Foto profil berhasil disimpan ke database.");
     } catch (imageError) {
       setError(imageError.message || "Foto tidak dapat diproses.");
     } finally {
@@ -96,7 +153,7 @@ function TrainerProfilePage() {
     }
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setNotice("");
     setError("");
@@ -104,14 +161,18 @@ function TrainerProfilePage() {
       setError("Masih ada permintaan profil yang menunggu persetujuan Admin.");
       return;
     }
-    const result = requestTrainerProfileChange(trainer, profile);
-    if (!result.ok) {
-      setError(result.reason === "already_pending" ? "Masih ada permintaan profil yang menunggu persetujuan Admin." : "Nama dan email wajib diisi.");
-      setRequests(getTrainerProfileChangeRequests());
-      return;
+    try {
+      const result = await requestTrainerProfileChange(trainer, profile);
+      if (!result.ok) {
+        setError(result.reason === "already_pending" ? "Masih ada permintaan profil yang menunggu persetujuan Admin." : "Nama dan email wajib diisi.");
+        setRequests(await getTrainerProfileChangeRequests());
+        return;
+      }
+      setRequests(await getTrainerProfileChangeRequests());
+      setNotice("Permintaan perubahan profil telah dikirim. Profil akan berubah setelah disetujui Admin.");
+    } catch (requestError) {
+      setError(requestError.message || "Permintaan perubahan profil gagal dikirim.");
     }
-    setRequests(getTrainerProfileChangeRequests());
-    setNotice("Permintaan perubahan profil telah dikirim. Profil akan berubah setelah disetujui Admin.");
   }
 
   function resetForm() {
@@ -135,7 +196,7 @@ function TrainerProfilePage() {
         <section className="rounded-2xl border border-[#e5e9ef] bg-white p-5 sm:p-6">
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
             <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-[#fff0e5] bg-[#ffead9] text-xl font-extrabold text-[#f56600]">
-              {profile.avatar ? <img src={profile.avatar} alt={`Foto ${profile.name}`} className="h-full w-full object-cover" /> : initials(profile.name)}
+              <img src={profile.avatar || "/trainer-avatar-anonymous.svg"} alt={profile.avatar ? `Foto ${profile.name}` : "Foto anonim trainer"} className="h-full w-full object-cover" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#ff6b00]">PT / Coach</p>
@@ -160,10 +221,10 @@ function TrainerProfilePage() {
               </label>
               <div className="block text-sm font-semibold text-[#344155]">Foto profil
                 <label className={`mt-1.5 flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#dfe5ed] px-3 text-sm font-semibold text-[#526177] transition hover:border-[#ffb987] hover:bg-[#fff8f3] ${hasPendingRequest ? "cursor-not-allowed bg-[#f5f7fa] opacity-60" : ""}`}>
-                  <AdminIcon name="user" className="h-4 w-4" /> {isProcessingPhoto ? "Memproses foto..." : "Pilih foto"}
-                  <input type="file" accept="image/*" disabled={hasPendingRequest || isProcessingPhoto} onChange={handlePhotoChange} className="sr-only" />
+                  <AdminIcon name="user" className="h-4 w-4" /> {isProcessingPhoto ? "Menyimpan foto..." : "Pilih foto"}
+                  <input type="file" accept="image/jpeg,image/png" disabled={isProcessingPhoto} onChange={handlePhotoChange} className="sr-only" />
                 </label>
-                <p className="mt-1 text-[10px] font-normal text-[#8a97aa]">Gambar akan diperkecil agar mudah disimpan.</p>
+                <p className="mt-1 text-[10px] font-normal text-[#8a97aa]">Foto langsung disimpan ke akun trainer di Supabase.</p>
               </div>
             </div>
             <label className="block text-sm font-semibold text-[#344155]">Tentang saya
@@ -177,7 +238,7 @@ function TrainerProfilePage() {
               <button type="button" onClick={resetForm} disabled={hasPendingRequest} className="min-h-10 rounded-lg border border-[#dfe5ed] px-4 text-sm font-semibold text-[#526177] transition hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-50">Reset</button>
               <button type="submit" disabled={hasPendingRequest || isProcessingPhoto} className="min-h-10 rounded-lg bg-[#ff6b00] px-4 text-sm font-bold text-white transition hover:bg-[#ed6200] disabled:cursor-not-allowed disabled:bg-[#f5b184]">Kirim untuk Persetujuan</button>
             </div>
-            <p className="text-xs leading-5 text-[#8a97aa]">Perubahan nama, email, nomor telepon, deskripsi, dan foto tidak diterapkan langsung. Admin perlu menyetujui permintaan terlebih dahulu.</p>
+            <p className="text-xs leading-5 text-[#8a97aa]">Perubahan nama, email, nomor telepon, dan deskripsi diajukan untuk persetujuan Admin. Foto profil disimpan langsung oleh Trainer.</p>
           </form>
         </section>
 
@@ -207,6 +268,7 @@ function TrainerProfilePage() {
             <h2 className="text-base font-extrabold text-[#263346]">Spesialisasi dan izin kelas</h2>
             <p className="mt-1 text-xs leading-5 text-[#8a97aa]">Spesialisasi tidak diubah dari formulir profil. Ajukan izin kelas baru melalui halaman Manajemen Kelas agar Admin dapat meninjau permintaan tersebut.</p>
           </section>
+          <ChangePasswordCard />
         </div>
       </div>
     </TrainerPageLayout>

@@ -7,7 +7,6 @@ import { getStaffSession } from "../../utils/staffSession";
 import {
   getTrainerPermissionRequests,
   requestTrainerPermission,
-  TRAINER_PERMISSION_EVENT,
 } from "../../utils/trainerPermissionRequests";
 import { supabase } from "../../lib/supabaseClient";
 import {
@@ -616,9 +615,15 @@ export default function TrainerClassesPage() {
   const [editingClass, setEditingClass] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState("");
-  const [permissionRequests, setPermissionRequests] = useState(
-    getTrainerPermissionRequests
-  );
+  const [permissionRequests, setPermissionRequests] = useState([]);
+
+  const refreshPermissionRequests = useCallback(async () => {
+    try {
+      setPermissionRequests(await getTrainerPermissionRequests());
+    } catch (error) {
+      setNotice(error.message || "Gagal mengambil riwayat permintaan izin.");
+    }
+  }, []);
 
 const refreshData = useCallback(async (silent = false) => {
   try {
@@ -658,20 +663,17 @@ const refreshData = useCallback(async (silent = false) => {
 
 useEffect(() => {
   void Promise.resolve().then(() => refreshData());
+  void refreshPermissionRequests();
 
   const handleFocus = () => {
     void refreshData(true);
+    void refreshPermissionRequests();
   };
 
-    const handlePermissionRefresh = () => {
-      setPermissionRequests(getTrainerPermissionRequests());
-    };
-
     window.addEventListener("focus", handleFocus);
-    window.addEventListener(TRAINER_PERMISSION_EVENT, handlePermissionRefresh);
 
     const channel = supabase
-      .channel("trainer-class-management")
+      .channel(`trainer-class-management-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "classes" },
@@ -689,14 +691,18 @@ useEffect(() => {
           }
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` },
+        () => { void refreshPermissionRequests(); }
+      )
       .subscribe();
 
     return () => {
       window.removeEventListener("focus", handleFocus);
-      window.removeEventListener(TRAINER_PERMISSION_EVENT, handlePermissionRefresh);
       void supabase.removeChannel(channel);
     };
-  }, [refreshData, refreshParticipants, editingClass?.id]);
+  }, [refreshData, refreshParticipants, refreshPermissionRequests, editingClass?.id, trainerId]);
 
   const requestableTypes = useMemo(
     () => CLASS_TYPES.filter((item) => !specialties.includes(item.category)),
@@ -776,23 +782,21 @@ useEffect(() => {
     }
   }
 
-  function handlePermissionRequest(category) {
+  async function handlePermissionRequest(category) {
     const trainer = {
       ...trainerSession,
       id: trainerId,
       role: "trainer",
     };
 
-    const result = requestTrainerPermission(trainer, category);
-
-    setPermissionRequests(getTrainerPermissionRequests());
-
-    if (result.ok) {
-      setNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
-    } else if (result.reason === "already_pending") {
-      setNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`);
-    } else {
-      setNotice(`Akunmu sudah memiliki izin ${category}.`);
+    try {
+      const result = await requestTrainerPermission(trainer, category);
+      await refreshPermissionRequests();
+      if (result.ok) setNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
+      else if (result.reason === "already_pending") setNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`);
+      else setNotice(`Akunmu sudah memiliki izin ${category}.`);
+    } catch (error) {
+      setNotice(error.message || "Permintaan izin gagal dikirim.");
     }
   }
 

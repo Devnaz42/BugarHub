@@ -332,7 +332,7 @@ function AdminPTCancellationsPage() {
             </div>
           )}
 
-          <section className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <section className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <article className="rounded-xl border border-[#e5e9ef] bg-white p-5">
               <p className="text-sm font-medium text-[#7b899e]">Menunggu keputusan</p>
               <p className="mt-3 text-3xl font-extrabold text-[#263346]">{requests.length}</p>
@@ -344,11 +344,6 @@ function AdminPTCancellationsPage() {
                 {requests.filter((item) => item.pt_credit_charged && !item.refund_processed).length}
               </p>
               <p className="mt-2 text-xs text-[#94a0b1]">Akan dikembalikan jika disetujui</p>
-            </article>
-            <article className="rounded-xl border border-[#e5e9ef] bg-white p-5">
-              <p className="text-sm font-medium text-[#7b899e]">Sumber data</p>
-              <p className="mt-3 text-xl font-extrabold text-[#263346]">Supabase</p>
-              <p className="mt-2 text-xs text-[#94a0b1]">Status dan keputusan diproses oleh database</p>
             </article>
           </section>
 

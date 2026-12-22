@@ -3,6 +3,7 @@ import AdminSidebar, { AdminIcon } from "../../components/AdminSidebar";
 import { supabase } from "../../lib/supabaseClient";
 import {
   createClassRecord,
+  fetchAdminPTSchedule,
   fetchActiveClassTrainers,
   fetchClassReservationsForClass,
   fetchStaffClasses,
@@ -81,7 +82,22 @@ function toCalendarClass(item) {
   };
 }
 
+function toCalendarPTBooking(item) {
+  return {
+    ...item,
+    slot: closestTimeSlot(item.startTime),
+    time: `${item.startTime || "—"}–${item.endTime || "—"}`,
+    studio: item.room || "Gym BugarHub",
+    trainer: item.trainerName || "Trainer",
+    joined: 1,
+    capacity: 1,
+  };
+}
+
 function getStatusLabel(item) {
+  if (item.status === "cancellation_requested") return "Menunggu pembatalan";
+  if (item.status === "requested") return "Menunggu konfirmasi";
+  if (item.status === "declined") return "Ditolak";
   if (item.status === "draft") return "Draft";
   if (item.status === "cancelled") return "Dibatalkan";
   if (item.status === "completed") return "Selesai";
@@ -93,6 +109,8 @@ function getStatusLabel(item) {
 
 function getStatusStyle(item) {
   const label = getStatusLabel(item);
+  if (label === "Menunggu pembatalan" || label === "Menunggu konfirmasi") return "border-amber-200 bg-amber-50 text-amber-700";
+  if (label === "Ditolak") return "border-slate-200 bg-slate-100 text-slate-600";
   if (label === "Draft") return "border-violet-200 bg-violet-50 text-violet-700";
   if (label === "Dibatalkan") return "border-red-200 bg-red-50 text-red-700";
   if (label === "Selesai") return "border-slate-200 bg-slate-100 text-slate-600";
@@ -482,18 +500,20 @@ function ClassModal({
 }
 
 function ClassCard({ item, onClick }) {
+  const isPT = item.eventType === "personal_training";
   return (
     <button
       type="button"
       onClick={() => onClick(item)}
-      className={`min-h-[132px] w-full rounded-lg border p-2 text-left text-[11px] leading-4 transition hover:-translate-y-0.5 hover:shadow-sm ${item.status === "cancelled" ? "border-red-200 bg-red-50/70" : item.status === "draft" ? "border-violet-200 bg-violet-50/60" : item.status === "completed" ? "border-slate-200 bg-slate-50" : "border-[#e2e7ee] bg-white"}`}
-      aria-label={`Kelola kelas ${item.title}`}
+      className={`min-h-[132px] w-full rounded-lg border p-2 text-left text-[11px] leading-4 transition hover:-translate-y-0.5 hover:shadow-sm ${item.status === "cancelled" ? "border-red-200 bg-red-50/70" : item.status === "draft" ? "border-violet-200 bg-violet-50/60" : item.status === "completed" ? "border-slate-200 bg-slate-50" : isPT ? "border-sky-200 bg-sky-50/70" : "border-[#e2e7ee] bg-white"}`}
+      aria-label={isPT ? `Lihat sesi ${item.title} bersama ${item.memberName}` : `Kelola kelas ${item.title}`}
     >
       <p className="font-semibold text-[#8090a6]">{item.time}</p>
       <h3 className="mt-1 line-clamp-2 text-xs font-extrabold leading-4 text-[#263346]">{item.title}</h3>
       <p className="mt-1 truncate text-[#7b899e]">{item.studio}</p>
-      <p className="truncate text-[#7b899e]">{item.trainer}</p>
-      <p className="mt-1 font-semibold text-[#344155]">{item.joined}/{item.capacity} peserta</p>
+      <p className="truncate text-[#7b899e]">{isPT ? `Trainer: ${item.trainer}` : item.trainer}</p>
+      {isPT && <p className="truncate text-[#7b899e]">Member: {item.memberName}</p>}
+      {!isPT && <p className="mt-1 font-semibold text-[#344155]">{item.joined}/{item.capacity} peserta</p>}
       <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${getStatusStyle(item)}`}>
         {getStatusLabel(item)}
       </span>
@@ -553,7 +573,7 @@ function WeeklyCalendar({ weekStart, selectedDate, onSelectDate, onSelectClass, 
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-violet-500" /> Draft</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red-500" /> Dibatalkan</span>
           </div>
-          <span>{filtered.length} kelas · Semua waktu dalam WITA</span>
+          <span>{filtered.length} agenda · Semua waktu dalam WITA</span>
         </div>
       </div>
     </div>
@@ -596,7 +616,7 @@ function MonthlyCalendar({ weekStart, classes, studioFilter, onSelectDate, onSel
                 >
                   {date.getDate()}
                 </button>
-                <span className="mt-1 block text-[10px] text-[#7b899e]">{dayClasses.length} kelas</span>
+                <span className="mt-1 block text-[10px] text-[#7b899e]">{dayClasses.length} agenda</span>
                 <div className="mt-1 space-y-1">
                   {dayClasses.slice(0, 3).map((item) => (
                     <button
@@ -610,7 +630,7 @@ function MonthlyCalendar({ weekStart, classes, studioFilter, onSelectDate, onSel
                     </button>
                   ))}
                   {dayClasses.length > 3 && (
-                    <span className="block text-[10px] text-[#8b99ac]">+{dayClasses.length - 3} kelas lainnya</span>
+                    <span className="block text-[10px] text-[#8b99ac]">+{dayClasses.length - 3} agenda lainnya</span>
                   )}
                 </div>
               </div>
@@ -635,6 +655,48 @@ function SummaryCard({ label, value, note, icon }) {
   );
 }
 
+function PTBookingModal({ item, onClose }) {
+  const statusLabels = {
+    requested: "Menunggu konfirmasi",
+    confirmed: "Terkonfirmasi",
+    cancellation_requested: "Menunggu pembatalan",
+    completed: "Selesai",
+    cancelled: "Dibatalkan",
+    declined: "Ditolak",
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#182334]/45 p-4 backdrop-blur-[2px]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section role="dialog" aria-modal="true" aria-labelledby="pt-detail-title" className="w-full max-w-lg rounded-2xl border border-[#e3e8ef] bg-white p-5 shadow-2xl sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#ff6b00]">Personal Training</p>
+            <h2 id="pt-detail-title" className="mt-1 text-xl font-extrabold text-[#263346]">{item.title}</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup detail" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e3e8ef] text-[#7b899e] hover:bg-[#f8fafc]">×</button>
+        </div>
+        <div className="mt-4 grid gap-3 rounded-xl bg-[#f8fafc] p-4 text-sm sm:grid-cols-2">
+          <div><p className="text-xs text-[#8b99ac]">Trainer</p><p className="mt-1 font-bold text-[#263346]">{item.trainerName}</p></div>
+          <div><p className="text-xs text-[#8b99ac]">Member</p><p className="mt-1 font-bold text-[#263346]">{item.memberName}</p><p className="text-xs text-[#7b899e]">{item.memberEmail || ""}</p></div>
+          <div><p className="text-xs text-[#8b99ac]">Tanggal & waktu</p><p className="mt-1 font-semibold text-[#344155]">{fromISODate(item.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</p><p className="text-xs text-[#7b899e]">{item.startTime}–{item.endTime} WITA</p></div>
+          <div><p className="text-xs text-[#8b99ac]">Lokasi</p><p className="mt-1 font-semibold text-[#344155]">{item.room}</p></div>
+          <div><p className="text-xs text-[#8b99ac]">Status</p><p className="mt-1 font-semibold text-[#344155]">{statusLabels[item.status] || item.status}</p></div>
+          {item.description && <div className="sm:col-span-2"><p className="text-xs text-[#8b99ac]">Catatan sesi</p><p className="mt-1 text-[#344155]">{item.description}</p></div>}
+          {item.cancellationReason && <div className="sm:col-span-2"><p className="text-xs text-[#8b99ac]">Alasan pembatalan</p><p className="mt-1 text-[#344155]">{item.cancellationReason}</p></div>}
+        </div>
+        <div className="mt-5 flex justify-end border-t border-[#edf0f4] pt-4">
+          <button type="button" onClick={onClose} className="min-h-10 rounded-lg border border-[#dfe5ed] px-4 text-sm font-semibold text-[#526177] hover:bg-[#f8fafc]">Tutup</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function AdminClassSchedulePage() {
   const today = useMemo(() => new Date(), []);
   const [weekStart, setWeekStart] = useState(() => getMonday(today));
@@ -643,6 +705,7 @@ function AdminClassSchedulePage() {
   const [viewMode, setViewMode] = useState("Minggu");
 
   const [classes, setClasses] = useState([]);
+  const [ptBookings, setPTBookings] = useState([]);
   const [trainers, setTrainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -652,18 +715,21 @@ function AdminClassSchedulePage() {
 
   const [showModal, setShowModal] = useState(false);
   const [selectedClass, setSelectedClass] = useState(null);
+  const [selectedPTBooking, setSelectedPTBooking] = useState(null);
   const [reservations, setReservations] = useState([]);
   const [rosterLoading, setRosterLoading] = useState(false);
 
   const refreshData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const [classRows, trainerRows] = await Promise.all([
+      const [classRows, trainerRows, ptRows] = await Promise.all([
         fetchStaffClasses(),
         fetchActiveClassTrainers(),
+        fetchAdminPTSchedule(),
       ]);
       setClasses(classRows);
       setTrainers(trainerRows);
+      setPTBookings(ptRows);
       setError("");
     } catch (refreshError) {
       setError(refreshError.message || "Gagal memuat data jadwal kelas.");
@@ -688,6 +754,9 @@ function AdminClassSchedulePage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "class_reservations" }, () => {
         void refreshData({ silent: true });
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "pt_bookings" }, () => {
+        void refreshData({ silent: true });
+      })
       .subscribe();
 
     return () => {
@@ -696,7 +765,11 @@ function AdminClassSchedulePage() {
     };
   }, [refreshData]);
 
-  const classList = useMemo(() => classes.map(toCalendarClass), [classes]);
+  const classList = useMemo(
+    () => [...classes.map(toCalendarClass), ...ptBookings.map(toCalendarPTBooking)]
+      .filter((item) => item.status !== "cancelled"),
+    [classes, ptBookings],
+  );
   const weekDays = useMemo(
     () => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)),
     [weekStart],
@@ -709,12 +782,18 @@ function AdminClassSchedulePage() {
     ));
   }, [classList, studioFilter, weekDays]);
 
-  const countableClasses = displayedClasses.filter((item) => item.status !== "cancelled");
-  const totalJoined = countableClasses.reduce((sum, item) => sum + item.joined, 0);
+  const classEvents = displayedClasses.filter((item) => item.eventType !== "personal_training");
+  const countableClasses = classEvents.filter((item) => item.status !== "cancelled");
+  const countableEvents = displayedClasses.filter((item) => !["cancelled", "declined"].includes(item.status));
+  const classParticipants = countableClasses.reduce((sum, item) => sum + item.joined, 0);
+  const ptParticipants = countableEvents
+    .filter((item) => item.eventType === "personal_training")
+    .reduce((sum, item) => sum + item.joined, 0);
+  const totalJoined = classParticipants + ptParticipants;
   const totalCapacity = countableClasses.reduce((sum, item) => sum + item.capacity, 0);
-  const fillRate = totalCapacity ? Math.round((totalJoined / totalCapacity) * 100) : 0;
-  const fullCount = displayedClasses.filter((item) => getStatusLabel(item) === "Penuh").length;
-  const draftCount = displayedClasses.filter((item) => item.status === "draft").length;
+  const fillRate = totalCapacity ? Math.round((classParticipants / totalCapacity) * 100) : 0;
+  const fullCount = classEvents.filter((item) => getStatusLabel(item) === "Penuh").length;
+  const draftCount = displayedClasses.filter((item) => item.eventType !== "personal_training" && item.status === "draft").length;
   const monthlyLabel = weekStart.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
   const studioOptions = useMemo(
     () => ["Semua Studio", ...new Set(classList.map((item) => item.studio).filter(Boolean))],
@@ -733,6 +812,13 @@ function AdminClassSchedulePage() {
   }
 
   async function openClass(item = null) {
+    if (item?.eventType === "personal_training") {
+      setSelectedClass(null);
+      setSelectedPTBooking(item);
+      setShowModal(true);
+      return;
+    }
+    setSelectedPTBooking(null);
     setSelectedClass(item);
     setReservations([]);
     setShowModal(true);
@@ -754,6 +840,7 @@ function AdminClassSchedulePage() {
     if (saving || statusLoading) return;
     setShowModal(false);
     setSelectedClass(null);
+    setSelectedPTBooking(null);
     setReservations([]);
   }
 
@@ -820,23 +907,21 @@ function AdminClassSchedulePage() {
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight text-[#263346] sm:text-[30px]">
-                Penjadwalan Kelas Mingguan
+                Jadwal Kelas & Personal Training
               </h1>
               <p className="mt-2 text-sm text-[#7b899e]">
-                Kelola jadwal, trainer, status publikasi, dan kapasitas kelas dalam satu tempat.
+                Pantau kelas dari Trainer, sesi Personal Training, dan peserta yang terdaftar.
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
                 setNotice("");
-                void openClass();
+                void openClass(null);
               }}
-              disabled={loading || trainers.length === 0}
-              className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-[#ff6b00] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#ed6200] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
-              title={trainers.length === 0 ? "Belum ada Trainer aktif dengan izin kelas" : "Tambah kelas baru"}
+              className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-[#ff6b00] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#ed6200] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ff6b00]/20 sm:self-auto"
             >
-              <span className="text-lg leading-none">+</span> Tambah Kelas Baru
+              <span className="text-lg leading-none">+</span> Tambah Kelas
             </button>
           </div>
 
@@ -855,12 +940,6 @@ function AdminClassSchedulePage() {
               <button type="button" onClick={() => setError("")} aria-label="Tutup pemberitahuan">×</button>
             </div>
           )}
-          {!loading && trainers.length === 0 && (
-            <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Belum ada Trainer aktif dengan izin jenis kelas. Admin dapat melihat jadwal yang ada, tetapi belum dapat menambahkan kelas baru.
-            </div>
-          )}
-
           <div className="grid grid-cols-1 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
             <section className="min-w-0">
               <div className="mb-3 flex flex-col gap-3 rounded-xl border border-[#e3e8ef] bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -926,7 +1005,7 @@ function AdminClassSchedulePage() {
 
               {loading ? (
                 <div className="flex min-h-[420px] items-center justify-center rounded-xl border border-[#e3e8ef] bg-white text-sm text-[#7b899e]">
-                  Memuat jadwal kelas dari Supabase...
+                  Memuat kelas dan sesi Personal Training dari Supabase...
                 </div>
               ) : viewMode === "Minggu" ? (
                 <WeeklyCalendar
@@ -958,7 +1037,7 @@ function AdminClassSchedulePage() {
               )}
               {!loading && displayedClasses.length === 0 && viewMode === "Minggu" && (
                 <p className="mt-3 rounded-lg border border-dashed border-[#dfe5ed] bg-white px-4 py-5 text-center text-sm text-[#8b99ac]">
-                  Belum ada kelas pada minggu ini untuk filter yang dipilih. Gunakan tombol Tambah Kelas Baru untuk membuat jadwal.
+                  Belum ada kelas atau sesi Personal Training pada minggu ini untuk filter yang dipilih.
                 </p>
               )}
             </section>
@@ -977,15 +1056,15 @@ function AdminClassSchedulePage() {
               </div>
 
               <SummaryCard
-                label="Kelas Minggu Ini"
+                label="Kelas & Sesi Minggu Ini"
                 value={displayedClasses.length}
-                note={`${draftCount} kelas menunggu publikasi`}
+                note={`${draftCount} kelas menunggu publikasi · termasuk sesi Personal Training`}
                 icon="calendar"
               />
               <SummaryCard
                 label="Peserta Bergabung"
                 value={totalJoined.toLocaleString("id-ID")}
-                note={`${fullCount} kelas sudah mencapai kapasitas`}
+                note={`${fullCount} kelas penuh · termasuk Member booking PT`}
                 icon="users"
               />
 
@@ -998,7 +1077,7 @@ function AdminClassSchedulePage() {
                   <div className="h-full rounded-full bg-[#ff6b00] transition-all" style={{ width: `${Math.min(fillRate, 100)}%` }} />
                 </div>
                 <p className="mt-3 text-xs text-[#8b99ac]">
-                  {totalJoined} dari {totalCapacity} spot kapasitas kelas yang tidak dibatalkan telah terisi.
+                  {classParticipants} dari {totalCapacity} spot kapasitas kelas yang tidak dibatalkan telah terisi.
                 </p>
               </article>
             </aside>
@@ -1006,15 +1085,18 @@ function AdminClassSchedulePage() {
 
           <footer className="flex flex-col gap-2 pt-6 text-[11px] text-[#a2adbc] sm:flex-row sm:items-center sm:justify-between">
             <span>© 2026 BugarHub • Admin workspace</span>
-            <span>Data tersinkron dari Supabase · Semua waktu dalam WITA</span>
+            <span>Kelas dan booking PT tersinkron dari Supabase · WITA</span>
           </footer>
           <p className="mt-2 rounded-lg border border-[#dfe5ed] bg-white px-3 py-2 text-xs leading-5 text-[#718096]">
-            Catatan: kalender menampilkan seluruh kelas yang dapat diakses Admin, termasuk kelas berstatus draft dari Trainer. Klik kartu kelas untuk mengubah detail, melihat peserta, atau mengatur publikasi.
+            Catatan: kelas dan booking Personal Training berasal dari Supabase. Klik kelas untuk melihat daftar Member dan mengelola detailnya; klik sesi PT untuk melihat Trainer dan Member.
           </p>
         </div>
       </div>
 
-      {showModal && (
+      {showModal && selectedPTBooking && (
+        <PTBookingModal item={selectedPTBooking} onClose={closeModal} />
+      )}
+      {showModal && !selectedPTBooking && (
         <ClassModal
           key={selectedClass?.id || "new-class"}
           item={selectedClass ? toCalendarClass(selectedClass) : null}

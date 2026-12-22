@@ -34,9 +34,7 @@ export async function fetchMemberPTBookings() {
       .order("booking_date", { ascending: true })
       .order("start_time", { ascending: true }),
 
-    supabase
-      .from("trainer_directory")
-      .select("user_id, full_name"),
+    supabase.rpc("get_trainer_names"),
   ]);
 
   if (bookingsResult.error) {

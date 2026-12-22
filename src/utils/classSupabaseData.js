@@ -84,10 +84,9 @@ async function getTrainerNameMap(classes) {
     return new Map();
   }
 
-  const { data, error } = await supabase
-    .from("trainer_directory")
-    .select("user_id, full_name")
-    .in("user_id", trainerIds);
+  const { data, error } = await supabase.rpc("get_trainer_names", {
+    p_trainer_ids: trainerIds,
+  });
 
   if (error) {
     throw new Error(`Gagal mengambil nama Trainer: ${error.message}`);
@@ -153,6 +152,42 @@ export async function fetchStaffClasses({ trainerOnly = false } = {}) {
   }
 
   return mapClasses(data);
+}
+
+// Mengambil sesi Personal Training untuk kalender Admin.
+// RPC membatasi data ini hanya untuk akun Admin.
+export async function fetchAdminPTSchedule() {
+  const { data, error } = await supabase.rpc("get_admin_pt_schedule");
+
+  if (error) {
+    throw new Error(`Gagal mengambil jadwal Personal Training: ${error.message}`);
+  }
+
+  return (data || []).map((row) => ({
+    id: `pt-${row.booking_id}`,
+    sourceId: row.booking_id,
+    eventType: "personal_training",
+    title: row.activity || "Personal Training",
+    category: "Personal Training",
+    classType: "Personal Training",
+    description: row.note || "",
+    trainerId: row.trainer_id,
+    trainerName: row.trainer_name || "Trainer",
+    memberId: row.member_id,
+    memberName: row.member_name || "Member BugarHub",
+    memberEmail: row.member_email || "",
+    date: row.booking_date,
+    dateISO: row.booking_date,
+    startTime: formatDatabaseTime(row.start_time),
+    endTime: formatDatabaseTime(row.end_time),
+    room: row.location || "Gym BugarHub",
+    capacity: 1,
+    students: 1,
+    enrolledCount: 1,
+    status: row.booking_status,
+    cancellationReason: row.cancellation_reason || "",
+    createdAt: row.created_at,
+  }));
 }
 
 // Mengambil Trainer aktif untuk pilihan penugasan kelas Admin.
