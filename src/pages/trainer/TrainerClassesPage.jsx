@@ -5,9 +5,9 @@ import TrainerPageLayout from "../../components/TrainerPageLayout";
 import { AdminIcon } from "../../components/AdminSidebar";
 import { getStaffSession } from "../../utils/staffSession";
 import {
-  fetchCurrentTrainerClassPermissionRequests,
-  createTrainerClassPermissionRequest,
-} from "../../utils/trainerClassPermissionSupabaseData";
+  getTrainerPermissionRequests,
+  requestTrainerPermission,
+} from "../../utils/trainerPermissionRequests";
 import { supabase } from "../../lib/supabaseClient";
 import {
   fetchStaffClasses,
@@ -617,18 +617,24 @@ export default function TrainerClassesPage() {
   const [notice, setNotice] = useState("");
   const [permissionRequests, setPermissionRequests] = useState([]);
 
+  const refreshPermissionRequests = useCallback(async () => {
+    try {
+      setPermissionRequests(await getTrainerPermissionRequests());
+    } catch (error) {
+      setNotice(error.message || "Gagal mengambil riwayat permintaan izin.");
+    }
+  }, []);
+
 const refreshData = useCallback(async (silent = false) => {
   try {
-    const [permissionData, classData, requestData] = await Promise.all([
+    const [permissionData, classData] = await Promise.all([
       fetchCurrentTrainerClassPermissions(),
       fetchStaffClasses({ trainerOnly: true }),
-      fetchCurrentTrainerClassPermissionRequests(),
     ]);
 
     setTrainerId(permissionData.trainerId);
     setSpecialties(permissionData.permittedClassTypes);
     setClasses(classData);
-    setPermissionRequests(requestData);
     setLoadError("");
   } catch (error) {
     setLoadError(error.message || "Gagal mengambil data kelas Trainer.");
@@ -657,25 +663,20 @@ const refreshData = useCallback(async (silent = false) => {
 
 useEffect(() => {
   void Promise.resolve().then(() => refreshData());
+  void refreshPermissionRequests();
 
   const handleFocus = () => {
     void refreshData(true);
+    void refreshPermissionRequests();
   };
 
     window.addEventListener("focus", handleFocus);
 
     const channel = supabase
-      .channel("trainer-class-management")
+      .channel(`trainer-class-management-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "classes" },
-        () => {
-          void refreshData(true);
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "trainer_class_permission_requests" },
         () => {
           void refreshData(true);
         }
@@ -690,13 +691,21 @@ useEffect(() => {
           }
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer_admin_requests", filter: `trainer_id=eq.${trainerId}` },
+        () => {
+          void refreshPermissionRequests();
+          void refreshData(true);
+        }
+      )
       .subscribe();
 
     return () => {
       window.removeEventListener("focus", handleFocus);
       void supabase.removeChannel(channel);
     };
-  }, [refreshData, refreshParticipants, editingClass?.id]);
+  }, [refreshData, refreshParticipants, refreshPermissionRequests, editingClass?.id, trainerId]);
 
   const requestableTypes = useMemo(
     () => CLASS_TYPES.filter((item) => !specialties.includes(item.category)),
@@ -777,20 +786,20 @@ useEffect(() => {
   }
 
   async function handlePermissionRequest(category) {
+    const trainer = {
+      ...trainerSession,
+      id: trainerId,
+      role: "trainer",
+    };
+
     try {
-      const result = await createTrainerClassPermissionRequest(category, specialties);
-
-      setPermissionRequests(await fetchCurrentTrainerClassPermissionRequests());
-
-      if (result.ok) {
-        setNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
-      } else if (result.reason === "already_pending") {
-        setNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`);
-      } else {
-        setNotice(`Akunmu sudah memiliki izin ${category}.`);
-      }
+      const result = await requestTrainerPermission(trainer, category);
+      await refreshPermissionRequests();
+      if (result.ok) setNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
+      else if (result.reason === "already_pending") setNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`);
+      else setNotice(`Akunmu sudah memiliki izin ${category}.`);
     } catch (error) {
-      setNotice(error.message || "Gagal mengirim permintaan izin kelas.");
+      setNotice(error.message || "Permintaan izin gagal dikirim.");
     }
   }
 

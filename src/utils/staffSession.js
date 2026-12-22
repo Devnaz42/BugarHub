@@ -13,21 +13,28 @@ function parseSession(raw, role) {
   }
 }
 
-/** Reads the current staff session. The frontend demo session is not production authentication. */
+function readRawSession(key) {
+  return sessionStorage.getItem(key) || localStorage.getItem(key);
+}
+
+/** Reads the current staff session. The frontend metadata cache is verified against Supabase Auth. */
 export function getStaffSession() {
-  const trainer = parseSession(sessionStorage.getItem(TRAINER_SESSION_KEY), "trainer");
+  const trainer = parseSession(readRawSession(TRAINER_SESSION_KEY), "trainer");
   if (trainer) return trainer;
 
-  const admin = parseSession(sessionStorage.getItem(ADMIN_SESSION_KEY), "admin");
+  const admin = parseSession(readRawSession(ADMIN_SESSION_KEY), "admin");
   if (admin) return admin;
 
   return null;
 }
 
-export function setStaffSession(role, session) {
-  clearStaffSessions();
+export function setStaffSession(role, session, options = {}) {
   const key = role === "trainer" ? TRAINER_SESSION_KEY : ADMIN_SESSION_KEY;
-  sessionStorage.setItem(key, JSON.stringify({ ...session, role }));
+  const wasRemembered = Boolean(localStorage.getItem(ADMIN_SESSION_KEY) || localStorage.getItem(TRAINER_SESSION_KEY));
+  const remember = options.remember !== undefined ? Boolean(options.remember) : wasRemembered;
+  clearStaffSessions();
+  const storage = remember ? localStorage : sessionStorage;
+  storage.setItem(key, JSON.stringify({ ...session, role }));
 }
 
 /**
@@ -36,7 +43,9 @@ export function setStaffSession(role, session) {
  * Mengembalikan sesi terbaru, atau null bila tidak ada sesi Trainer.
  */
 export function updateTrainerSessionProfile(profile) {
-  const current = parseSession(sessionStorage.getItem(TRAINER_SESSION_KEY), "trainer");
+  const usesLocal = Boolean(localStorage.getItem(TRAINER_SESSION_KEY));
+  const storage = usesLocal ? localStorage : sessionStorage;
+  const current = parseSession(storage.getItem(TRAINER_SESSION_KEY), "trainer");
   if (!current || !profile || typeof profile !== "object") return current;
   const next = {
     ...current,
@@ -48,7 +57,7 @@ export function updateTrainerSessionProfile(profile) {
     specialties: Array.isArray(profile.specialties) && profile.specialties.length ? profile.specialties : (current.specialties || []),
   };
   const changed = JSON.stringify(next) !== JSON.stringify(current);
-  sessionStorage.setItem(TRAINER_SESSION_KEY, JSON.stringify(next));
+  storage.setItem(TRAINER_SESSION_KEY, JSON.stringify(next));
   if (changed) window.dispatchEvent(new CustomEvent(TRAINER_SESSION_EVENT));
   return next;
 }
@@ -56,4 +65,6 @@ export function updateTrainerSessionProfile(profile) {
 export function clearStaffSessions() {
   sessionStorage.removeItem(ADMIN_SESSION_KEY);
   sessionStorage.removeItem(TRAINER_SESSION_KEY);
+  localStorage.removeItem(ADMIN_SESSION_KEY);
+  localStorage.removeItem(TRAINER_SESSION_KEY);
 }

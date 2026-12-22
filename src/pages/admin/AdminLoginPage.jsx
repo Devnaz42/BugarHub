@@ -73,7 +73,7 @@ console.log("Supabase Auth berhasil:", authData.user.id);
     const { data: profile, error: profileError } =
       await supabase
         .from("profiles")
-        .select("id, full_name, email, role, status")
+        .select("id, full_name, email, avatar_url, role, status")
         .eq("id", authData.user.id)
         .single();
 
@@ -98,13 +98,14 @@ console.log("Supabase Auth berhasil:", authData.user.id);
     }
 
     let specialties = [];
+    let avatar = profile.avatar_url || "";
 
     // 5. Ambil informasi khusus Trainer
     if (profile.role === "trainer") {
       const { data: trainerProfile, error: trainerError } =
         await supabase
           .from("trainer_profiles")
-          .select("specializations, status")
+          .select("specializations, avatar_url, status")
           .eq("user_id", profile.id)
           .maybeSingle();
 
@@ -119,19 +120,20 @@ console.log("Supabase Auth berhasil:", authData.user.id);
       }
 
       specialties = trainerProfile.specializations || [];
+      avatar = trainerProfile.avatar_url || avatar;
     }
 
-    // 6. Simpan informasi sesi untuk kompatibilitas
-    // dengan halaman dashboard yang masih menggunakan sistem lama
+    // 6. Simpan metadata sesi staf (tetap diverifikasi ulang oleh Supabase Auth)
     setStaffSession(profile.role, {
       id: profile.id,
       username: profile.email,
       email: profile.email,
       name: profile.full_name || "Pengguna BugarHub",
+      avatar,
       displayRole:
         profile.role === "admin" ? "Super Admin" : "PT / Coach",
       specialties,
-    });
+    }, { remember: rememberMe });
 
     // 7. Arahkan pengguna sesuai role
     if (profile.role === "admin") {
@@ -147,8 +149,18 @@ console.log("Supabase Auth berhasil:", authData.user.id);
 }
 
 
-  function handleForgotPassword() {
-    setNotice("Untuk pemulihan akses, silakan hubungi administrator BugarHub.");
+  async function handleForgotPassword() {
+    const email = staffId.trim().toLowerCase();
+    if (!email) {
+      setNotice("Masukkan email akun Admin terlebih dahulu untuk menerima tautan reset.");
+      return;
+    }
+    setNotice("");
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/admin/reset-password`,
+    });
+    if (error) setNotice(`Tautan reset gagal dikirim: ${error.message}`);
+    else setNotice("Jika email terdaftar dan dapat menerima email, tautan reset password akan dikirim ke alamat tersebut.");
   }
 
   return (
