@@ -35,6 +35,36 @@ function dateRangeLabel(start) {
   })}`;
 }
 
+function specializationLabel(specialties) {
+  return (Array.isArray(specialties) ? specialties : [])
+    .map((item) => String(item || "").trim())
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// Member memilih coach, dan kartu coach menampilkan spesialisasinya.
+// Booking PT selalu tersimpan sebagai "Personal Training", jadi jenis latihan
+// di kartu jadwal mengikuti spesialisasi coach yang dipilih member.
+function trainingChoiceLabel(activity, trainerFocus) {
+  const stored = String(activity || "").trim();
+  if (stored && stored.toLowerCase() !== "personal training") return stored;
+  return trainerFocus || stored || "Personal Training";
+}
+
+async function fetchCurrentTrainerFocus() {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData?.user?.id) return "";
+
+  const { data, error } = await supabase
+    .from("trainer_profiles")
+    .select("specializations")
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+
+  if (error) return "";
+  return specializationLabel(data?.specializations);
+}
+
 function formatDatabaseTime(value) {
   return String(value || "").slice(0, 5);
 }
@@ -95,6 +125,9 @@ function BookingCard({ session, onClick, compact = false }) {
       <span className="block text-[10px] font-bold">{session.startTime}–{session.endTime}</span>
       <span className="mt-1 block truncate text-xs font-extrabold leading-4">
         {session.member || "Member BugarHub"}
+      </span>
+      <span className="mt-1 block truncate text-[9px] font-semibold">
+        {session.type || "Personal Training"}
       </span>
       {session.status !== "confirmed" && (
         <span className="mt-1 block truncate text-[9px] font-semibold">
@@ -267,15 +300,20 @@ function TrainerSchedulePage() {
   const [cancellationReason, setCancellationReason] = useState("");
   const [isSubmittingCancellation, setIsSubmittingCancellation] = useState(false);
   const [notice, setNotice] = useState("");
+  const [trainerFocus, setTrainerFocus] = useState(() => specializationLabel(trainer?.specialties));
 
   useEffect(() => {
     let isMounted = true;
 
     const loadSchedule = async () => {
       try {
-        const sessions = await fetchTrainerScheduleBookings();
+        const [sessions, focus] = await Promise.all([
+          fetchTrainerScheduleBookings(),
+          fetchCurrentTrainerFocus(),
+        ]);
         if (!isMounted) return;
         setAllSessions(sessions);
+        if (focus) setTrainerFocus(focus);
         setLoadError("");
       } catch (error) {
         if (!isMounted) return;
@@ -299,8 +337,10 @@ function TrainerSchedulePage() {
   }, []);
 
   const sessions = useMemo(
-    () => allSessions.filter((item) => DISPLAY_STATUSES.has(item.status)),
-    [allSessions],
+    () => allSessions
+      .filter((item) => DISPLAY_STATUSES.has(item.status))
+      .map((item) => ({ ...item, type: trainingChoiceLabel(item.type, trainerFocus) })),
+    [allSessions, trainerFocus],
   );
 
   const weekSessions = sessions.filter(
@@ -325,8 +365,12 @@ function TrainerSchedulePage() {
   }
 
   async function refreshSchedule() {
-    const sessionsData = await fetchTrainerScheduleBookings();
+    const [sessionsData, focus] = await Promise.all([
+      fetchTrainerScheduleBookings(),
+      fetchCurrentTrainerFocus(),
+    ]);
     setAllSessions(sessionsData);
+    if (focus) setTrainerFocus(focus);
     setLoadError("");
     return sessionsData;
   }
@@ -415,7 +459,7 @@ function TrainerSchedulePage() {
         </div>
         {loading && allSessions.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-[#e3e8ef] bg-[#fcfdff] px-4 py-10 text-center text-sm text-[#8997aa]">
-            Memuat jadwal PT dari Supabase...
+            Memuat jadwal PT...
           </div>
         ) : (
           <div className="mt-4">
@@ -433,7 +477,7 @@ function TrainerSchedulePage() {
       </section>
 
       <p className="mt-4 text-xs leading-5 text-[#8a97aa]">
-        Kalender menampilkan booking PT aktif dari Supabase. Sesi selesai tersedia pada riwayat di menu Sesi & Booking. Klik sesi terkonfirmasi untuk mengajukan pembatalan kepada Admin.
+        Kalender menampilkan booking PT aktif. Sesi selesai tersedia pada riwayat di menu Sesi & Booking. Klik sesi terkonfirmasi untuk mengajukan pembatalan kepada Admin.
       </p>
 
       {cancellationTarget && (

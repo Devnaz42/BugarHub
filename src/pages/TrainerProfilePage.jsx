@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import TrainerPageLayout from "../components/TrainerPageLayout";
 import { AdminIcon } from "../components/AdminSidebar";
-import { getStaffSession } from "../utils/staffSession";
+import { getStaffSession, updateTrainerSessionProfile } from "../utils/staffSession";
+import { supabase } from "../lib/supabaseClient";
 import { compressProfileImage } from "../utils/profileImage";
 import {
-  getTrainerProfileChangeRequests,
+  fetchCurrentTrainerProfile,
+  fetchCurrentTrainerProfileChangeRequests,
   requestTrainerProfileChange,
-  TRAINER_PERMISSION_EVENT,
-} from "../utils/trainerPermissionRequests";
+} from "../utils/trainerProfileChangeSupabaseData";
 
 function initials(name = "PT Coach") {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "PT";
@@ -29,7 +30,7 @@ function statusLabel(status) {
 
 function TrainerProfilePage() {
   const [trainer, setTrainer] = useState(() => getStaffSession() || {});
-  const [requests, setRequests] = useState(getTrainerProfileChangeRequests);
+  const [requests, setRequests] = useState([]);
   const [profile, setProfile] = useState(() => {
     const current = getStaffSession() || {};
     return {
@@ -50,25 +51,54 @@ function TrainerProfilePage() {
   const hasPendingRequest = myRequests.some((item) => item.status === "pending");
 
   useEffect(() => {
-    const refreshRequests = () => setRequests(getTrainerProfileChangeRequests());
-    const refreshProfile = () => {
-      const nextTrainer = getStaffSession() || {};
-      setTrainer(nextTrainer);
-      setProfile({
-        name: nextTrainer.name || "",
-        email: nextTrainer.email || "",
-        phone: nextTrainer.phone || "",
-        bio: nextTrainer.bio || "",
-        avatar: nextTrainer.avatar || "",
-      });
+    let active = true;
+    const refreshRequests = async () => {
+      try {
+        const rows = await fetchCurrentTrainerProfileChangeRequests();
+        if (active) setRequests(rows);
+      } catch (loadError) {
+        console.error(loadError);
+      }
     };
-    window.addEventListener(TRAINER_PERMISSION_EVENT, refreshRequests);
-    window.addEventListener("storage", refreshRequests);
-    window.addEventListener("storage", refreshProfile);
+    // Profil yang berlaku dibaca dari database; formulir hanya diisi ulang
+    // bila datanya berubah (mis. permintaan baru disetujui Admin).
+    const refreshProfile = async () => {
+      try {
+        const databaseProfile = await fetchCurrentTrainerProfile();
+        if (!active || !databaseProfile) return;
+        const before = JSON.stringify(getStaffSession() || {});
+        const nextTrainer = updateTrainerSessionProfile(databaseProfile) || {};
+        if (JSON.stringify(nextTrainer) === before) return;
+        setTrainer(nextTrainer);
+        setProfile({
+          name: nextTrainer.name || "",
+          email: nextTrainer.email || "",
+          phone: nextTrainer.phone || "",
+          bio: nextTrainer.bio || "",
+          avatar: nextTrainer.avatar || "",
+        });
+      } catch (loadError) {
+        console.error(loadError);
+      }
+    };
+    const refreshAll = () => {
+      void refreshRequests();
+      void refreshProfile();
+    };
+    const channel = supabase
+      .channel("trainer-profile-change-requests")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer_profile_change_requests" },
+        refreshAll
+      )
+      .subscribe();
+    window.addEventListener("focus", refreshAll);
+    refreshAll();
     return () => {
-      window.removeEventListener(TRAINER_PERMISSION_EVENT, refreshRequests);
-      window.removeEventListener("storage", refreshRequests);
-      window.removeEventListener("storage", refreshProfile);
+      active = false;
+      window.removeEventListener("focus", refreshAll);
+      void supabase.removeChannel(channel);
     };
   }, []);
 
@@ -96,7 +126,7 @@ function TrainerProfilePage() {
     }
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setNotice("");
     setError("");
@@ -104,13 +134,17 @@ function TrainerProfilePage() {
       setError("Masih ada permintaan profil yang menunggu persetujuan Admin.");
       return;
     }
-    const result = requestTrainerProfileChange(trainer, profile);
-    if (!result.ok) {
-      setError(result.reason === "already_pending" ? "Masih ada permintaan profil yang menunggu persetujuan Admin." : "Nama dan email wajib diisi.");
-      setRequests(getTrainerProfileChangeRequests());
+    try {
+      const result = await requestTrainerProfileChange(trainer, profile);
+      setRequests(await fetchCurrentTrainerProfileChangeRequests());
+      if (!result.ok) {
+        setError(result.reason === "already_pending" ? "Masih ada permintaan profil yang menunggu persetujuan Admin." : "Nama dan email wajib diisi.");
+        return;
+      }
+    } catch (submitError) {
+      setError(submitError.message || "Permintaan perubahan profil gagal dikirim.");
       return;
     }
-    setRequests(getTrainerProfileChangeRequests());
     setNotice("Permintaan perubahan profil telah dikirim. Profil akan berubah setelah disetujui Admin.");
   }
 

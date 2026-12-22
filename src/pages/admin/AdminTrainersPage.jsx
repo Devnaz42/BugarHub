@@ -7,12 +7,11 @@ import ninaAvatar from "../../assets/admin-trainer-nina.jpg";
 import sariAvatar from "../../assets/admin-trainer-sari.jpg";
 import dimasAvatar from "../../assets/admin-trainer-dimas.jpg";
 import { compressProfileImage } from "../../utils/profileImage";
+import { supabase } from "../../lib/supabaseClient";
 import {
-  getTrainerProfileOverride,
-  saveTrainerProfileOverride,
-  supersedePendingTrainerProfileChangeRequests,
-  TRAINER_PERMISSION_EVENT,
-} from "../../utils/trainerPermissionRequests";
+  adminUpdateTrainerProfile,
+  fetchTrainerProfilesForAdmin,
+} from "../../utils/trainerProfileChangeSupabaseData";
 
 const initialTrainers = [
   { id: 1, accountId: "trainer-001", name: "Coach Rizky", specialty: "Strength & Personal Training", specialties: ["Strength Training", "Personal Training"], email: "trainer@bugarhub.id", rating: "4.9", sessions: 248, experience: 5, certified: true, availability: "Tersedia hari ini", schedule: "Hari ini, 16:00 • Strength 101", avatar: rizkyAvatar },
@@ -31,9 +30,18 @@ function trainerAccountId(trainer) {
   return String(trainer?.accountId || trainer?.id || "");
 }
 
-function applyTrainerProfile(trainer) {
-  const override = getTrainerProfileOverride(trainerAccountId(trainer));
-  if (!override) return trainer;
+// Mencocokkan baris trainer dengan akun Trainer di database (berdasarkan ID akun atau email).
+function findDatabaseTrainer(trainer, databaseTrainers) {
+  const accountId = trainerAccountId(trainer);
+  const email = String(trainer?.email || "").trim().toLowerCase();
+  return (databaseTrainers || []).find((item) => item.id === accountId
+    || (email && String(item.email || "").trim().toLowerCase() === email)) || null;
+}
+
+function applyTrainerProfile(trainer, profileOverride) {
+  if (!profileOverride) return trainer;
+  const override = { ...profileOverride };
+  delete override.id;
   const cleanName = String(override.name || trainer.profileName || trainer.name.replace(/^Coach\s+/i, "")).replace(/^Coach\s+/i, "").trim();
   const specialties = Array.isArray(override.specialties) && override.specialties.length ? override.specialties : (trainer.specialties || []);
   return {
@@ -54,7 +62,7 @@ function applyTrainerProfile(trainer) {
 }
 
 function getTrainerRows() {
-  return initialTrainers.map((trainer) => applyTrainerProfile(trainer));
+  return initialTrainers;
 }
 
 function TrainerProfileModal({ trainer, onClose, onSave }) {
@@ -264,13 +272,33 @@ function AdminTrainersPage() {
   const [modal, setModal] = useState(null);
   const [notice, setNotice] = useState("");
 
+  const [databaseTrainers, setDatabaseTrainers] = useState([]);
+
+  // Profil Trainer yang sudah disetujui dibaca dari database.
   useEffect(() => {
-    const refreshProfiles = () => setTrainers((current) => current.map((trainer) => applyTrainerProfile(trainer)));
-    window.addEventListener("storage", refreshProfiles);
-    window.addEventListener(TRAINER_PERMISSION_EVENT, refreshProfiles);
+    let active = true;
+    const refreshProfiles = async () => {
+      try {
+        const rows = await fetchTrainerProfilesForAdmin();
+        if (!active) return;
+        setDatabaseTrainers(rows);
+        setTrainers((current) => current.map((trainer) => applyTrainerProfile(trainer, findDatabaseTrainer(trainer, rows))));
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    const channel = supabase
+      .channel("admin-trainer-profiles")
+      .on("postgres_changes", { event: "*", schema: "public", table: "trainer_profile_change_requests" }, () => {
+        void refreshProfiles();
+      })
+      .subscribe();
+    window.addEventListener("focus", refreshProfiles);
+    void refreshProfiles();
     return () => {
-      window.removeEventListener("storage", refreshProfiles);
-      window.removeEventListener(TRAINER_PERMISSION_EVENT, refreshProfiles);
+      active = false;
+      window.removeEventListener("focus", refreshProfiles);
+      void supabase.removeChannel(channel);
     };
   }, []);
 
@@ -293,11 +321,20 @@ function AdminTrainersPage() {
     setModal(null);
   }
 
-  function handleProfileSave(payload) {
+  async function handleProfileSave(payload) {
     const key = trainerAccountId(payload.trainer);
-    saveTrainerProfileOverride(key, payload.profile);
-    supersedePendingTrainerProfileChangeRequests(key);
-    setTrainers((current) => current.map((trainer) => applyTrainerProfile(trainer)));
+    const databaseTrainer = findDatabaseTrainer(payload.trainer, databaseTrainers);
+    if (databaseTrainer) {
+      try {
+        await adminUpdateTrainerProfile(databaseTrainer.id, payload.profile);
+      } catch (error) {
+        setNotice(error.message || "Profil trainer gagal diperbarui.");
+        setModal(null);
+        return;
+      }
+      setDatabaseTrainers((current) => current.map((item) => item.id === databaseTrainer.id ? { ...item, ...payload.profile } : item));
+    }
+    setTrainers((current) => current.map((trainer) => trainerAccountId(trainer) === key ? applyTrainerProfile(trainer, payload.profile) : trainer));
     setNotice(`Profil ${payload.trainer.name} berhasil diperbarui.`);
     setModal(null);
   }

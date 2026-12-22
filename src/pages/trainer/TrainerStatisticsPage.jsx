@@ -52,7 +52,7 @@ function TrainerStatisticsPage() {
         if (isActive) {
           setError(
             loadError.message ||
-              "Gagal mengambil statistik sesi dari Supabase."
+              "Gagal mengambil statistik sesi."
           );
         }
       } finally {
@@ -146,7 +146,7 @@ function TrainerStatisticsPage() {
             {monthLabel}
           </h2>
           <p className="mt-1 text-sm text-[#7b899e]">
-            Ringkasan aktivitas berdasarkan sesi PT yang tercatat di Supabase.
+            Ringkasan aktivitas berdasarkan sesi PT yang tercatat.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -246,7 +246,7 @@ function TrainerStatisticsPage() {
             ))}
           </div>
           <p className="mt-3 text-xs leading-5 text-[#94a0b1]">
-            Grafik dihitung dari booking PT berstatus completed di Supabase.
+            Grafik dihitung dari booking PT yang sudah selesai.
           </p>
         </article>
 

@@ -6,11 +6,7 @@ import { getStaffSession } from "../../utils/staffSession";
 import {
   formatDate,
 } from "../../utils/trainerWorkspaceData";
-import { getTrainerAccountId } from "../../utils/ptBookingData";
-import {
-  CLASS_RESERVATIONS_UPDATED_EVENT,
-  getClassReservations,
-} from "../../utils/classReservationData";
+import { fetchCurrentTrainerClassParticipants } from "../../utils/classSupabaseData";
 import { supabase } from "../../lib/supabaseClient";
 
 const FILTERS = [
@@ -57,10 +53,9 @@ async function fetchTrainerPTBookings() {
 
 function TrainerBookingsPage() {
   const trainer = getStaffSession();
-  const trainerId = getTrainerAccountId(trainer);
 
   const [ptSessions, setPTSessions] = useState([]);
-  const [classReservations, setClassReservations] = useState(getClassReservations);
+  const [classReservations, setClassReservations] = useState([]);
   const [ptLoading, setPTLoading] = useState(true);
   const [ptError, setPTError] = useState("");
   const [filter, setFilter] = useState("all");
@@ -69,6 +64,12 @@ function TrainerBookingsPage() {
   const [cancellationTarget, setCancellationTarget] = useState(null);
   const [cancellationReason, setCancellationReason] = useState("");
   const [isSubmittingCancellation, setIsSubmittingCancellation] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -100,15 +101,44 @@ function TrainerBookingsPage() {
     };
   }, []);
 
-  useEffect(() => {
-    const refreshClasses = () => setClassReservations(getClassReservations());
+  const refreshClasses = async () => {
+    try {
+      const rows = await fetchCurrentTrainerClassParticipants();
+      setClassReservations(rows);
+    } catch (error) {
+      console.error("Gagal mengambil peserta kelas:", error);
+    }
+  };
 
-    window.addEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClasses);
-    window.addEventListener("storage", refreshClasses);
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadClasses = async () => {
+      try {
+        const rows = await fetchCurrentTrainerClassParticipants();
+        if (isMounted) setClassReservations(rows);
+      } catch (error) {
+        console.error("Gagal mengambil peserta kelas:", error);
+      }
+    };
+
+    void loadClasses();
+    window.addEventListener("focus", loadClasses);
+    const classChannel = supabase
+      .channel("trainer-bookings-class-participants")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "class_reservations" },
+        () => {
+          void loadClasses();
+        }
+      )
+      .subscribe();
 
     return () => {
-      window.removeEventListener(CLASS_RESERVATIONS_UPDATED_EVENT, refreshClasses);
-      window.removeEventListener("storage", refreshClasses);
+      isMounted = false;
+      window.removeEventListener("focus", loadClasses);
+      void supabase.removeChannel(classChannel);
     };
   }, []);
 
@@ -116,7 +146,6 @@ function TrainerBookingsPage() {
     () => classReservations
       .filter((reservation) => (
         reservation.reservationType === "trainer_class"
-        && String(reservation.trainerId || "trainer-001") === trainerId
       ))
       .map((reservation) => ({
         ...reservation,
@@ -129,7 +158,7 @@ function TrainerBookingsPage() {
         endTime: reservation.endTime || "10:00",
         note: reservation.note || `Terdaftar pada ${reservation.category || "kelas"}`,
       })),
-    [classReservations, trainerId],
+    [classReservations],
   );
 
   const rows = useMemo(() => {
@@ -146,8 +175,17 @@ function TrainerBookingsPage() {
         .filter((reservation) => ["confirmed", "completed"].includes(reservation.status)),
     ];
 
+    const hasEnded = (item) => {
+      const date = String(item.date || "").slice(0, 10);
+      const end = String(item.endTime || item.startTime || "").slice(0, 5);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return false;
+      const endMs = new Date(date + "T" + end + ":00").getTime();
+      return Number.isFinite(endMs) && endMs <= nowMs;
+    };
+
     return allRows
       .filter((item) => {
+        if (filter !== "completed" && hasEnded(item)) return false;
         // Sesi selesai tidak ditampilkan pada daftar aktivitas/booking aktif.
         // Riwayatnya tetap tersedia melalui filter "Selesai".
         if (filter === "completed") return item.status === "completed";
@@ -159,13 +197,21 @@ function TrainerBookingsPage() {
       .sort((a, b) => (
         `${a.date || ""} ${a.startTime || ""}`.localeCompare(`${b.date || ""} ${b.startTime || ""}`)
       ));
-  }, [ptSessions, trainerClassReservations, filter]);
+  }, [ptSessions, trainerClassReservations, filter, nowMs]);
+
+  const sessionHasEnded = (item) => {
+    const date = String(item.date || "").slice(0, 10);
+    const end = String(item.endTime || item.startTime || "").slice(0, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return false;
+    const endMs = new Date(date + "T" + end + ":00").getTime();
+    return Number.isFinite(endMs) && endMs <= nowMs;
+  };
 
   const activePTSessions = useMemo(
     () => ptSessions
-      .filter((session) => session.status === "confirmed")
+      .filter((session) => session.status === "confirmed" && !sessionHasEnded(session))
       .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)),
-    [ptSessions],
+    [ptSessions, nowMs],
   );
 
   const cancellationRequests = useMemo(
@@ -258,6 +304,7 @@ function TrainerBookingsPage() {
 
   async function handleManualRefresh() {
     setPTLoading(true);
+    void refreshClasses();
     try {
       await refreshPTBookings();
     } catch (error) {
@@ -442,7 +489,7 @@ function TrainerBookingsPage() {
           <div>
             <h2 className="text-lg font-extrabold text-[#263346]">Daftar sesi dan member</h2>
             <p className="mt-1 text-sm text-[#7b899e]">
-              Booking PT aktif diambil dari Supabase. Sesi selesai dapat dilihat melalui filter Selesai. Reservasi kelas masih menggunakan penyimpanan lokal.
+              Booking PT aktif ditampilkan di sini. Sesi selesai dapat dilihat melalui filter Selesai. Peserta kelas yang terdaftar juga ditampilkan di sini.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -473,7 +520,7 @@ function TrainerBookingsPage() {
               {ptLoading ? (
                 <tr>
                   <td colSpan={4} className="px-4 py-12 text-center text-sm text-[#8a97aa]">
-                    Memuat booking PT dari Supabase...
+                    Memuat booking PT...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (

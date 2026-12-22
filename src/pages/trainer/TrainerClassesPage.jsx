@@ -5,10 +5,9 @@ import TrainerPageLayout from "../../components/TrainerPageLayout";
 import { AdminIcon } from "../../components/AdminSidebar";
 import { getStaffSession } from "../../utils/staffSession";
 import {
-  getTrainerPermissionRequests,
-  requestTrainerPermission,
-  TRAINER_PERMISSION_EVENT,
-} from "../../utils/trainerPermissionRequests";
+  fetchCurrentTrainerClassPermissionRequests,
+  createTrainerClassPermissionRequest,
+} from "../../utils/trainerClassPermissionSupabaseData";
 import { supabase } from "../../lib/supabaseClient";
 import {
   fetchStaffClasses,
@@ -616,20 +615,20 @@ export default function TrainerClassesPage() {
   const [editingClass, setEditingClass] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState("");
-  const [permissionRequests, setPermissionRequests] = useState(
-    getTrainerPermissionRequests
-  );
+  const [permissionRequests, setPermissionRequests] = useState([]);
 
 const refreshData = useCallback(async (silent = false) => {
   try {
-    const [permissionData, classData] = await Promise.all([
+    const [permissionData, classData, requestData] = await Promise.all([
       fetchCurrentTrainerClassPermissions(),
       fetchStaffClasses({ trainerOnly: true }),
+      fetchCurrentTrainerClassPermissionRequests(),
     ]);
 
     setTrainerId(permissionData.trainerId);
     setSpecialties(permissionData.permittedClassTypes);
     setClasses(classData);
+    setPermissionRequests(requestData);
     setLoadError("");
   } catch (error) {
     setLoadError(error.message || "Gagal mengambil data kelas Trainer.");
@@ -663,18 +662,20 @@ useEffect(() => {
     void refreshData(true);
   };
 
-    const handlePermissionRefresh = () => {
-      setPermissionRequests(getTrainerPermissionRequests());
-    };
-
     window.addEventListener("focus", handleFocus);
-    window.addEventListener(TRAINER_PERMISSION_EVENT, handlePermissionRefresh);
 
     const channel = supabase
       .channel("trainer-class-management")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "classes" },
+        () => {
+          void refreshData(true);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer_class_permission_requests" },
         () => {
           void refreshData(true);
         }
@@ -693,7 +694,6 @@ useEffect(() => {
 
     return () => {
       window.removeEventListener("focus", handleFocus);
-      window.removeEventListener(TRAINER_PERMISSION_EVENT, handlePermissionRefresh);
       void supabase.removeChannel(channel);
     };
   }, [refreshData, refreshParticipants, editingClass?.id]);
@@ -748,7 +748,7 @@ useEffect(() => {
           current.map((item) => item.id === updated.id ? updated : item)
         );
 
-        setNotice("Perubahan kelas berhasil disimpan ke Supabase.");
+        setNotice("Perubahan kelas berhasil disimpan.");
       } else {
         const created = await createClassRecord({
           ...input,
@@ -776,23 +776,21 @@ useEffect(() => {
     }
   }
 
-  function handlePermissionRequest(category) {
-    const trainer = {
-      ...trainerSession,
-      id: trainerId,
-      role: "trainer",
-    };
+  async function handlePermissionRequest(category) {
+    try {
+      const result = await createTrainerClassPermissionRequest(category, specialties);
 
-    const result = requestTrainerPermission(trainer, category);
+      setPermissionRequests(await fetchCurrentTrainerClassPermissionRequests());
 
-    setPermissionRequests(getTrainerPermissionRequests());
-
-    if (result.ok) {
-      setNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
-    } else if (result.reason === "already_pending") {
-      setNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`);
-    } else {
-      setNotice(`Akunmu sudah memiliki izin ${category}.`);
+      if (result.ok) {
+        setNotice(`Permintaan izin ${category} berhasil dikirim ke Admin.`);
+      } else if (result.reason === "already_pending") {
+        setNotice(`Permintaan izin ${category} sudah menunggu persetujuan Admin.`);
+      } else {
+        setNotice(`Akunmu sudah memiliki izin ${category}.`);
+      }
+    } catch (error) {
+      setNotice(error.message || "Gagal mengirim permintaan izin kelas.");
     }
   }
 
@@ -870,7 +868,7 @@ useEffect(() => {
               Spesialisasi dan izin kelas
             </h2>
             <p className="mt-1 text-sm leading-6 text-[#7b899e]">
-              Izin kelas diambil dari profil Trainer di Supabase.
+              Izin kelas diambil dari profil Trainer.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {specialties.map((item) => (
@@ -898,7 +896,7 @@ useEffect(() => {
               Kelas yang dapat dikelola
             </h2>
             <p className="mt-1 text-sm text-[#7b899e]">
-              Jadwal dan kapasitas diambil langsung dari Supabase.
+              Jadwal dan kapasitas kelas diambil langsung dari data yang tersimpan.
             </p>
           </div>
           <span className="rounded-full bg-[#e8f7ef] px-3 py-1.5 text-xs font-bold text-emerald-700">
@@ -908,7 +906,7 @@ useEffect(() => {
 
         {loading ? (
           <div className="rounded-xl border border-dashed border-[#dfe5ed] bg-white px-5 py-10 text-center text-sm text-[#8a97aa]">
-            Memuat jadwal kelas dari Supabase...
+            Memuat jadwal kelas...
           </div>
         ) : classes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[#dfe5ed] bg-white px-5 py-10 text-center text-sm text-[#8a97aa]">
