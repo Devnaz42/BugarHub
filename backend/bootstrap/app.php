@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ApiBusinessException;
 use App\Http\Middleware\EnsureUserRole;
 use App\Http\Middleware\VerifySupabaseJwt;
 use App\Services\Supabase\SupabaseAuthException;
@@ -31,6 +32,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json([
                     'message' => $e->getMessage(),
                     'code' => $e->errorCode ?? 'auth_error',
+                ], $e->statusCode);
+            }
+        });
+
+        $exceptions->render(function (ApiBusinessException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'code' => $e->errorCode,
                 ], $e->statusCode);
             }
         });

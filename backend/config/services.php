@@ -40,11 +40,13 @@ return [
         'anon_key' => env('SUPABASE_ANON_KEY'),
         'service_role_key' => env('SUPABASE_SERVICE_ROLE_KEY'),
         'jwt_secret' => env('SUPABASE_JWT_SECRET'),
-        'avatar_bucket' => env('SUPABASE_AVATAR_BUCKET', 'avatars'),
+        'avatar_bucket' => env('SUPABASE_AVATAR_BUCKET', 'avatars.'),
     ],
 
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY'),
+        'signature_key' => env('MIDTRANS_SIGNATURE_KEY'),
+        'qris_acquirer' => env('MIDTRANS_QRIS_ACQUIRER', 'gopay'),
         'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOL),
     ],
 
