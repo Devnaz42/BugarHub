@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo";
+import SocialIcon from "../components/SocialIcon";
 import { supabase } from "../lib/supabaseClient";
 import { getMemberPTEntitlement } from "../utils/ptBookingData";
 
 const publicServiceMenu = [
   { label: "Book PT", description: "Pilih personal trainer", type: "trainer" },
   { label: "Jadwal Kelas", description: "Cek kelas dan reservasi", type: "calendar" },
-  { label: "Latihan", description: "Program dan panduan latihan", type: "dumbbell" },
 ];
 
 const services = [
@@ -79,10 +79,10 @@ const plans = [
 // Add the official account URLs here when they are available.
 // Leave a URL empty to show the social chip without navigating anywhere.
 const socialLinks = [
-  { label: "WhatsApp", symbol: "◉", href: "" },
-  { label: "Instagram", symbol: "◎", href: "" },
-  { label: "TikTok", symbol: "♪", href: "" },
-  { label: "YouTube", symbol: "▷", href: "" },
+  { label: "WhatsApp", icon: "whatsapp", href: "" },
+  { label: "Instagram", icon: "instagram", href: "" },
+  { label: "TikTok", icon: "tiktok", href: "" },
+  { label: "YouTube", icon: "youtube", href: "" },
 ];
 
 function ArrowUpRight({ className = "h-4 w-4" }) {
@@ -317,8 +317,8 @@ function RestrictedAccessModal({ open, onClose, mode = "login" }) {
         </h2>
         <p className="mx-auto mt-2 max-w-[330px] text-sm leading-6 text-[#737980]">
           {mode === "membership"
-            ? "Aktifkan membership untuk menggunakan layanan Book PT, Jadwal Kelas, dan Latihan. Riwayat tetap dapat dilihat di Jadwal Saya."
-            : "Silakan login terlebih dahulu untuk mengakses layanan Book PT, Jadwal Kelas, dan Latihan."}
+            ? "Aktifkan membership untuk menggunakan layanan Book PT dan Jadwal Kelas. Riwayat tetap dapat dilihat di Jadwal Saya."
+            : "Silakan login terlebih dahulu untuk mengakses layanan Book PT dan Jadwal Kelas."}
         </p>
 
         <Link
@@ -470,7 +470,6 @@ const requestAccess = (serviceLabel = "Book PT") => {
   const serviceRoutes = {
     "Book PT": "/book-pt",
     "Jadwal Kelas": "/jadwal",
-    "Latihan": "/latihan",
   };
 
   navigate(serviceRoutes[serviceLabel] || "/dashboard");
@@ -729,7 +728,7 @@ const requestAccess = (serviceLabel = "Book PT") => {
                 const className = "inline-flex min-h-10 items-center gap-2 rounded-full border border-[#34383c] bg-[#22262a] px-4 py-2 text-sm font-semibold text-white transition hover:border-[#ff6b00] hover:bg-[#2a2e32]";
                 const content = (
                   <>
-                    <span className="font-bold text-[#ff6b00]" aria-hidden="true">{social.symbol}</span>
+                    <SocialIcon name={social.icon} className="h-4 w-4 shrink-0 text-[#ff6b00]" />
                     {social.label}
                     <ArrowUpRight className="h-3.5 w-3.5 text-[#aeb3b8]" />
                   </>

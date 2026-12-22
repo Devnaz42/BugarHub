@@ -82,13 +82,13 @@ async function getProfileRow(user) {
 
   if (error) {
     throw new Error(
-      `Gagal membaca tabel profiles: ${getErrorMessage(error)}`
+      `Gagal membaca data profil: ${getErrorMessage(error)}`
     );
   }
 
   if (!data) {
     throw new Error(
-      "Profil tidak ditemukan. Pastikan profiles.id sama dengan ID pengguna Supabase Auth."
+      "Profil akun tidak ditemukan."
     );
   }
 
@@ -143,7 +143,7 @@ export async function updateCurrentMemberProfile({
 
   if (!data) {
     throw new Error(
-      "PROFILE_UPDATE: Tidak ada profil yang berhasil diperbarui. Periksa RLS dan ID pengguna."
+      "Gagal memperbarui profil akun."
     );
   }
 
@@ -270,7 +270,7 @@ export async function uploadCurrentMemberAvatar(file) {
 
     if (!data) {
       throw new Error(
-        "Profil tidak diperbarui. Periksa RLS profiles_update_self."
+        "Profil tidak dapat diperbarui."
       );
     }
 
