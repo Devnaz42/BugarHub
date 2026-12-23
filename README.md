@@ -86,7 +86,7 @@ BugarHub/
 │   └── tests/Feature/                    # Automated feature tests (Auth, Member, Midtrans, Trainer & Admin)
 │
 ├── scripts/dev-all.mjs                   # Script menjalankan Vite + Laravel bersamaan (npm run dev:all)
-├── docs/BugarHub.postman_collection.json # Koleksi Postman v2.1 lengkap (72 endpoint RESTful API)
+├── docs/BugarHub.postman_collection.json # Koleksi Postman v2.1 (72 endpoint; publik: https://www.postman.com/devnaz42-3510732/devnaz-s-workspace/collection/sxodpgb/bugarhub-restful-api-72-endpoints-final-uas)
 ├── supabase/migrations/                  # Skema & migrasi SQL database Supabase PostgreSQL (termasuk 22 index)
 └── archive/                              # Arsip referensi desain & fungsi lama (tidak dipakai runtime web)
 ```
