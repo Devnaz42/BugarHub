@@ -251,6 +251,125 @@ class TrainerAndAdminModuleTest extends TestCase
             ->assertJsonStructure(['months', 'salesRows', 'totalRevenue', 'periodLabel']);
     }
 
+    public function test_search_filtering_and_pagination_on_members_classes_and_trainers(): void
+    {
+        Http::fake([
+            'https://example.supabase.co/auth/v1/.well-known/jwks.json' => Http::response($this->jwksPayload, 200),
+        ]);
+
+        $adminToken = $this->tokenFor($this->adminId, 'admin@bugarhub.id');
+        $memberToken = $this->tokenFor($this->memberId, 'member@bugarhub.id');
+
+        DB::table('profiles')->insert([
+            [
+                'id' => 'mem-extra-1',
+                'full_name' => 'Budi Santoso',
+                'email' => 'budi@bugarhub.id',
+                'phone' => '0831111111',
+                'role' => 'member',
+                'status' => 'active',
+                'created_at' => now()->toIso8601String(),
+            ],
+            [
+                'id' => 'mem-extra-2',
+                'full_name' => 'Citra Dewi',
+                'email' => 'citra@bugarhub.id',
+                'phone' => '0832222222',
+                'role' => 'member',
+                'status' => 'suspended',
+                'created_at' => now()->toIso8601String(),
+            ],
+        ]);
+
+        DB::table('member_entitlements')->insert([
+            'member_id' => 'mem-extra-1',
+            'pt_credits' => 5,
+        ]);
+
+        $tomorrow = now('Asia/Makassar')->addDay()->format('Y-m-d');
+        DB::table('classes')->insert([
+            [
+                'id' => 'cls-1',
+                'title' => 'Morning Yoga Flow',
+                'class_type' => 'Yoga',
+                'trainer_id' => $this->trainerId,
+                'class_date' => $tomorrow,
+                'start_time' => '08:00:00',
+                'end_time' => '09:00:00',
+                'location' => 'Studio A',
+                'capacity' => 12,
+                'enrolled_count' => 2,
+                'status' => 'published',
+            ],
+            [
+                'id' => 'cls-2',
+                'title' => 'HIIT Cardio Burn',
+                'class_type' => 'HIIT',
+                'trainer_id' => $this->trainerId,
+                'class_date' => $tomorrow,
+                'start_time' => '10:00:00',
+                'end_time' => '11:00:00',
+                'location' => 'Studio B',
+                'capacity' => 15,
+                'enrolled_count' => 3,
+                'status' => 'published',
+            ],
+            [
+                'id' => 'cls-3',
+                'title' => 'Draft Strength Lab',
+                'class_type' => 'Strength',
+                'trainer_id' => $this->trainerId,
+                'class_date' => $tomorrow,
+                'start_time' => '14:00:00',
+                'end_time' => '15:00:00',
+                'location' => 'Studio C',
+                'capacity' => 10,
+                'enrolled_count' => 0,
+                'status' => 'draft',
+            ],
+        ]);
+
+        // Search + status filter + ptCredits on /api/admin/members
+        $this->withToken($adminToken)
+            ->getJson('/api/admin/members?search=budi&status=active')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('members.0.name', 'Budi Santoso')
+            ->assertJsonPath('members.0.ptCredits', 5);
+
+        // Pagination on /api/admin/members
+        $this->withToken($adminToken)
+            ->getJson('/api/admin/members?page=2&per_page=2')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonCount(1, 'members');
+
+        // Filter + pagination on /api/admin/classes
+        $this->withToken($adminToken)
+            ->getJson('/api/admin/classes?status=published&page=1&per_page=1')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonCount(1, 'classes');
+
+        // Search + class_type filter on /api/member/classes
+        $this->withToken($memberToken)
+            ->getJson('/api/member/classes?search=yoga&class_type=Yoga')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('classes.0.title', 'Morning Yoga Flow');
+
+        // Search + pagination on /api/admin/trainers
+        $this->withToken($adminToken)
+            ->getJson('/api/admin/trainers?search=dimas&page=1&per_page=5')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('trainers.0.name', 'Coach Dimas');
+    }
+
     private function tokenFor(string $userId, string $email): string
     {
         return JWT::encode([

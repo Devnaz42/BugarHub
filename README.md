@@ -5,8 +5,8 @@ Aplikasi manajemen gym dan kebugaran berbasis web untuk **Member**, **Personal T
 ## Arsitektur Sistem
 
 - **Frontend:** React 19 + Vite + Tailwind CSS + React Router (`src/`)
-- **Backend API:** Laravel 12 REST API (`backend/`) — 70 endpoint API dengan verifikasi JWT Supabase (`ECC P-256` JWKS) dan middleware role (`member`, `trainer`, `admin`)
-- **Database, Auth & Storage:** Supabase PostgreSQL (`public.*`), Supabase Auth, dan Supabase Storage (`avatars`)
+- **Backend API:** Laravel 12 REST API (`backend/`) — 72 endpoint API dengan verifikasi JWT Supabase (`ECC P-256` JWKS) dan middleware role (`member`, `trainer`, `admin`)
+- **Database, Auth & Storage:** Supabase PostgreSQL (`public.*`), Supabase Auth, dan Supabase Storage (`avatars.`)
 - **Payment Gateway:** Midtrans Core API (QRIS & Virtual Account berbagai bank + verifikasi webhook SHA-512)
 
 ---
@@ -41,7 +41,7 @@ Perintah terpisah bila dibutuhkan:
 - `npm run dev:backend` — jalankan Backend Laravel (`php artisan serve`) saja
 - `npm run lint` — cek ESLint frontend
 - `npm run build` — build production frontend
-- `cd backend && php artisan test` — jalankan test suite backend (23 feature tests)
+- `cd backend && php artisan test` — jalankan test suite backend (25 PHPUnit tests)
 
 ---
 
@@ -86,7 +86,8 @@ BugarHub/
 │   └── tests/Feature/                    # Automated feature tests (Auth, Member, Midtrans, Trainer & Admin)
 │
 ├── scripts/dev-all.mjs                   # Script menjalankan Vite + Laravel bersamaan (npm run dev:all)
-├── supabase/migrations/                  # Skema & migrasi SQL database Supabase PostgreSQL
+├── docs/BugarHub.postman_collection.json # Koleksi Postman v2.1 (72 endpoint; publik: https://www.postman.com/devnaz42-3510732/devnaz-s-workspace/collection/sxodpgb/bugarhub-restful-api-72-endpoints-final-uas)
+├── supabase/migrations/                  # Skema & migrasi SQL database Supabase PostgreSQL (termasuk 22 index)
 └── archive/                              # Arsip referensi desain & fungsi lama (tidak dipakai runtime web)
 ```
 
