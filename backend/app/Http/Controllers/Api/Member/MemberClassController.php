@@ -18,6 +18,10 @@ class MemberClassController extends Controller
     {
         $validated = $request->validate([
             'from_date' => ['nullable', 'date_format:Y-m-d'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'class_type' => ['nullable', 'string', 'max:80'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
         $query = DB::table('classes')
@@ -38,12 +42,31 @@ class MemberClassController extends Controller
                 'created_at',
                 'updated_at',
             ])
-            ->where('status', 'published')
-            ->orderBy('class_date')
-            ->orderBy('start_time');
+            ->where('status', 'published');
 
         if (! empty($validated['from_date'])) {
             $query->where('class_date', '>=', $validated['from_date']);
+        }
+        if (! empty($validated['class_type'])) {
+            $query->whereRaw('LOWER(class_type) = ?', [mb_strtolower(trim($validated['class_type']))]);
+        }
+        if (! empty($validated['search'])) {
+            $needle = '%'.mb_strtolower(trim($validated['search'])).'%';
+            $query->where(function ($sub) use ($needle): void {
+                $sub->whereRaw('LOWER(COALESCE(title, \'\')) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(COALESCE(class_type, \'\')) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(COALESCE(location, \'\')) LIKE ?', [$needle]);
+            });
+        }
+
+        $total = (clone $query)->count();
+        $isPaginated = array_key_exists('page', $validated) || array_key_exists('per_page', $validated);
+        $page = $isPaginated ? (int) ($validated['page'] ?? 1) : 1;
+        $perPage = $isPaginated ? (int) ($validated['per_page'] ?? 15) : max(1, $total);
+
+        $query->orderBy('class_date')->orderBy('start_time');
+        if ($isPaginated) {
+            $query->forPage($page, $perPage);
         }
 
         $rows = $query->get();
@@ -84,6 +107,12 @@ class MemberClassController extends Controller
 
         return response()->json([
             'classes' => $classes,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $isPaginated ? $perPage : $total,
+                'total' => $total,
+                'last_page' => $total === 0 ? 1 : (int) ceil($total / max(1, $perPage)),
+            ],
         ]);
     }
 

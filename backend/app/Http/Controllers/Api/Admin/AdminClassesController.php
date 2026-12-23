@@ -11,12 +11,48 @@ use Illuminate\Support\Str;
 
 class AdminClassesController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $rows = DB::table('classes')
-            ->orderBy('class_date')
-            ->orderBy('start_time')
-            ->get();
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', 'in:draft,published,cancelled,completed'],
+            'class_type' => ['nullable', 'string', 'max:80'],
+            'from_date' => ['nullable', 'date_format:Y-m-d'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $query = DB::table('classes');
+
+        if (! empty($validated['status'])) {
+            $query->where('status', $validated['status']);
+        }
+        if (! empty($validated['class_type'])) {
+            $query->whereRaw('LOWER(class_type) = ?', [mb_strtolower(trim($validated['class_type']))]);
+        }
+        if (! empty($validated['from_date'])) {
+            $query->where('class_date', '>=', $validated['from_date']);
+        }
+        if (! empty($validated['search'])) {
+            $needle = '%'.mb_strtolower(trim($validated['search'])).'%';
+            $query->where(function ($sub) use ($needle): void {
+                $sub->whereRaw('LOWER(COALESCE(title, \'\')) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(COALESCE(class_type, \'\')) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(COALESCE(location, \'\')) LIKE ?', [$needle]);
+            });
+        }
+
+        $total = (clone $query)->count();
+        $isPaginated = array_key_exists('page', $validated) || array_key_exists('per_page', $validated);
+        $page = $isPaginated ? (int) ($validated['page'] ?? 1) : 1;
+        $perPage = $isPaginated ? (int) ($validated['per_page'] ?? 15) : max(1, $total);
+
+        $query->orderBy('class_date')->orderBy('start_time');
+        if ($isPaginated) {
+            $query->forPage($page, $perPage);
+        }
+
+        $rows = $query->get();
 
         $trainerIds = $rows->pluck('trainer_id')->filter()->unique()->values()->all();
         $trainerNames = $trainerIds === []
@@ -28,7 +64,15 @@ class AdminClassesController extends Controller
             (string) ($trainerNames[$row->trainer_id] ?? 'PT/Coach')
         ))->values();
 
-        return response()->json(['classes' => $classes]);
+        return response()->json([
+            'classes' => $classes,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $isPaginated ? $perPage : $total,
+                'total' => $total,
+                'last_page' => $total === 0 ? 1 : (int) ceil($total / max(1, $perPage)),
+            ],
+        ]);
     }
 
     public function ptSchedule(): JsonResponse

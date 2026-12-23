@@ -21,13 +21,42 @@ class AdminTrainersController extends Controller
         private readonly SupabaseStorageService $storage,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $profiles = DB::table('profiles')
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', 'in:active,inactive,suspended'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $query = DB::table('profiles')
             ->select(['id', 'full_name', 'email', 'phone', 'avatar_url', 'status', 'created_at'])
-            ->where('role', 'trainer')
-            ->orderBy('full_name')
-            ->get();
+            ->where('role', 'trainer');
+
+        if (! empty($validated['status'])) {
+            $query->where('status', $validated['status']);
+        }
+        if (! empty($validated['search'])) {
+            $needle = '%'.mb_strtolower(trim($validated['search'])).'%';
+            $query->where(function ($sub) use ($needle): void {
+                $sub->whereRaw('LOWER(COALESCE(full_name, \'\')) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(COALESCE(email, \'\')) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(COALESCE(phone, \'\')) LIKE ?', [$needle]);
+            });
+        }
+
+        $total = (clone $query)->count();
+        $isPaginated = array_key_exists('page', $validated) || array_key_exists('per_page', $validated);
+        $page = $isPaginated ? (int) ($validated['page'] ?? 1) : 1;
+        $perPage = $isPaginated ? (int) ($validated['per_page'] ?? 15) : max(1, $total);
+
+        $query->orderBy('full_name');
+        if ($isPaginated) {
+            $query->forPage($page, $perPage);
+        }
+
+        $profiles = $query->get();
 
         $details = DB::table('trainer_profiles')
             ->select(['user_id', 'bio', 'experience_years', 'specializations', 'permitted_class_types', 'rating', 'avatar_url', 'status'])
@@ -122,7 +151,15 @@ class AdminTrainersController extends Controller
             ];
         })->values();
 
-        return response()->json(['trainers' => $trainers]);
+        return response()->json([
+            'trainers' => $trainers,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $isPaginated ? $perPage : $total,
+                'total' => $total,
+                'last_page' => $total === 0 ? 1 : (int) ceil($total / max(1, $perPage)),
+            ],
+        ]);
     }
 
     public function store(Request $request): JsonResponse
